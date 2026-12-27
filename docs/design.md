@@ -123,7 +123,7 @@ Steps:
 1. Import the source and match the packaged recorder. Done.
 2. Build in the resize fix and popups. Done, see below.
 3. Install it as the only recorder, with its own permission helper for screen capture. Done.
-4. Remove what is not used here, such as Wayland, webcam and streaming, with NVIDIA capture last.
+4. Remove what is not used here. Done: webcam, the desktop portal, Wayland and live streaming, along with the dependencies on Wayland, D-Bus, mbedTLS and SRT. NVIDIA capture stays for now.
 5. Add features. Done: volume, live microphone, instant replay, sound only, time limit, sharing and pressed keys.
 
 The microphone is opened when it is turned on and closed when it is turned off, with silence in between. Keeping it open would show it as in use and switch Bluetooth headsets to call quality. Turning it on or off fades over one audio frame to avoid clicks. `rec mic` signals the running `rec`, which sends SIGRTMIN+7 (on) or SIGRTMIN+8 (off) to the recorder. The two signals carry the wanted state, so a repeated one does no harm.

@@ -27,8 +27,8 @@ gpu-screen-recorder \- The fastest screen recording tool for Linux
 .B gpu-screen-recorder
 is the fastest screen recording tool for Linux. It uses the GPU
 only to record the screen to minimize system performance impact. It supports recording,
-live streaming, instant replay (similar to NVIDIA ShadowPlay), and
-screenshot capture. The tool works on both X11 and Wayland with AMD,
+instant replay (similar to NVIDIA ShadowPlay), and
+screenshot capture. The tool works on X11 with AMD,
 Intel, and NVIDIA graphics cards.
 .PP
 Key features include:
@@ -39,8 +39,6 @@ GPU-accelerated encoding using H264, HEVC, AV1, VP8, or VP9 codecs
 Support for HDR recording (HEVC HDR and AV1 HDR)
 .IP \(bu 3
 Instant replay buffer (last N seconds recording)
-.IP \(bu 3
-Live streaming capabilities
 .IP \(bu 3
 Audio recording from devices and applications (PipeWire required for app audio)
 .IP \(bu 3
@@ -167,10 +165,10 @@ Specify region to capture when using
 .BR \-w " region."
 Format is width x height + X offset + Y offset. Set width and height to 0 to capture the whole monitor that contains the position.
 
-It is compatible with tools such as slop (X11) and slurp (Wayland).
+It is compatible with tools such as slop.
 .TP
 .BI \-c " container_format"
-Container format (mp4, mkv, flv, webm, mp3). Defaults to extension from
+Container format (mp4, mkv, webm, mp3). Defaults to extension from
 .B \-o
 filename.
 .br
@@ -272,7 +270,7 @@ where the GPU gets downclocked when using nvenc (regular video codecs on NVIDIA)
 Quality preset (medium, high, very_high, ultra) for QP/VBR mode, or bitrate (kbps) for CBR mode (default: very_high).
 .TP
 .BI \-bm " auto|qp|vbr|cbr"
-Bitrate mode (default: auto -> qp). CBR recommended for replay buffer and live streaming.
+Bitrate mode (default: auto -> qp). CBR recommended for replay buffer.
 
 QP means to capture with constant quality, even in motion, while VBR and CBR means to capture with constant size.
 .TP
@@ -341,7 +339,7 @@ Script to run after saving video. Receives filepath and type ("regular", "replay
 .BI \-ffmpeg-opts " options"
 Additional arguments to pass to FFmpeg for the file in a list of key-values pairs in the format "key=value;key=value",
 .br
-for example: -ffmpeg-opts "hls_list_size=3;hls_time=1;hls_flags=delete_segments".
+for example: -ffmpeg-opts "movflags=+faststart".
 .br
 Note: this overwrites options set by GPU Screen Recorder with the same name.
 .TP
@@ -358,17 +356,6 @@ Additional arguments to pass to FFmpeg for the audio in a list of key-values pai
 for example: -ffmpeg-audio-opts "aac_coder=fast;aac_pce=true".
 .br
 Note: this overwrites options set by GPU Screen Recorder with the same name.
-.TP
-.BI \-auth " token"
-The optional bearer token to use for authorization when streaming, for example when using the whip protocol (-c whip).
-.br
-For servers with username/password authentication the token can be set to "username:password". Whip streaming requires FFmpeg version 8.0 or later.
-.br
-The token can alternatively be provided in the GSR_AUTH environment variable to keep it out of the process command line. The -auth option takes precedence over the environment variable.
-.br
-When streaming with whip the muxer option ts_buffer_size is set to 4194304 by default. It can be overridden with -ffmpeg-opts "ts_buffer_size=<value>".
-.br
-The kernel silently caps the buffer at the net.core.wmem_max sysctl (usually only ~208kb). If whip streaming stops with "UDP send blocked" errors then raise it, for example: sysctl -w net.core.wmem_max=8388608
 .TP
 .BI \-gl\-debug " yes|no"
 OpenGL debug output (default: no).
@@ -399,7 +386,7 @@ When enabled, writes a timestamp file with extra extension \fI.ts\fR next to the
 monotonic_microsec	realtime_microsec
 <monotonic_microsec>	<realtime_microsec>
 .fi
-(default: no). Ignored for live streaming and when output is piped.
+(default: no). Ignored when output is piped.
 .TP
 .BI \-ipc " socket_path"
 Listen for commands on a unix domain socket at
@@ -414,7 +401,7 @@ section for the protocol. Has no effect when taking a screenshot.
 Output file path (or directory for replay mode). Required except when outputting to stdout.
 .TP
 .BI \-ro " directory"
-Output directory for regular recordings during replay/streaming mode.
+Output directory for regular recordings during replay mode.
 .SS Information Commands
 .TP
 .B \-\-help
@@ -455,10 +442,10 @@ Stop and save recording (stop without save in replay mode).
 Save replay (replay mode only).
 .TP
 .B SIGUSR2
-Pause/unpause recording (not for streaming/replay).
+Pause/unpause recording (not for replay).
 .TP
 .B SIGRTMIN
-Start/stop regular recording during replay/streaming.
+Start/stop regular recording during replay.
 .TP
 .B SIGRTMIN+1
 Save last 10 seconds (replay mode).
@@ -559,27 +546,27 @@ is omitted or null, or when
 is omitted or null. The reply contains the path of the saved file.
 .TP
 .B toggle-pause
-Pause/unpause recording (not for streaming/replay).
+Pause/unpause recording (not for replay).
 .TP
 .B set-paused
-Pause/unpause recording (not for streaming/replay).
+Pause/unpause recording (not for replay).
 .B data
 has to be true to pause or false to unpause. Unlike
 .B toggle-pause
 this doesn't fail when the recording is already paused/unpaused.
 .TP
 .B toggle-replay-recording
-Start/stop regular recording during replay/streaming, which requires the
+Start/stop regular recording during replay, which requires the
 .B \-ro
 option.
 .TP
 .B start-replay-recording
-Start regular recording during replay/streaming, which requires the
+Start regular recording during replay, which requires the
 .B \-ro
 option. Does nothing when a recording is already running.
 .TP
 .B stop-replay-recording
-Stop the regular recording that runs during replay/streaming. Fails when no recording is running.
+Stop the regular recording that runs during replay. Fails when no recording is running.
 The reply contains the path of the saved file.
 .PP
 Example:
@@ -645,24 +632,10 @@ gpu-screen-recorder -w $(slop) -o video.mp4
 .RE
 .fi
 .PP
-.B Record region using slurp:
-.nf
-.RS
-gpu-screen-recorder -w $(slurp -f "%wx%h+%x+%y") -o video.mp4
-.RE
-.fi
-.PP
 .B Instant replay and launch a script when saving replay:
 .nf
 .RS
 gpu-screen-recorder -w screen -c mp4 -r 60 -sc ./script.sh -o ~/Videos
-.RE
-.fi
-.PP
-.B Stream to Twitch with constant bitrate mode:
-.nf
-.RS
-gpu-screen-recorder -w screen -c flv -a default_output -bm cbr -q 8000 -o "rtmp://live.twitch.tv/app/stream_key"
 .RE
 .fi
 .PP
@@ -679,14 +652,6 @@ gpu-screen-recorder -w screen -o screenshot.jpg
 gpu-screen-recorder -w "DP-1|DP-2;x=1920" -o video.mp4
 .RE
 .fi
-.PP
-.B Stream whip with an authorization key:
-.nf
-.RS
-gpu-screen-recorder -w screen -bm cbr -q 3500 -auth "streamtest" -c whip -o https://b.siobud.com/api/whip
-.PP
-.RE
-.fi
 .SH FILES
 .TP
 .I ~/.config/gpu-screen-recorder/gpu-screen-recorder.env
@@ -694,9 +659,6 @@ Environment variables for systemd service (optional).
 .TP
 .I /usr/lib/modprobe.d/gsr-nvidia.conf
 NVIDIA suspend/resume fix.
-.TP
-.I ~/.config/gpu-screen-recorder/restore_token
-Portal session token storage (default location).
 .SH TIPS
 .IP \(bu 3
 Some video editors don't support videos in variable frame rate mode.
@@ -761,4 +723,3 @@ ShadowPlay-style UI
 .br
 .BR xdotool (1),
 .BR slop (1),
-.BR slurp (1),

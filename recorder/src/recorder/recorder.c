@@ -123,10 +123,7 @@ static int recorder_setup_container(gsr_recorder *self) {
     avformat_alloc_output_context2(&self->av_format_context, NULL, self->settings.container_format, self->settings.filename);
     if (!self->av_format_context) {
         if(self->settings.container_format) {
-            if(strcmp(self->settings.container_format, "whip") == 0)
-                gsr_log(GSR_LOG_LEVEL_ERROR, "Container format 'whip' is not supported by your FFmpeg version. Whip streaming requires FFmpeg version 8.0 or later");
-            else
-                gsr_log(GSR_LOG_LEVEL_ERROR, "Container format '%s' (argument -c) is not valid", self->settings.container_format);
+            gsr_log(GSR_LOG_LEVEL_ERROR, "Container format '%s' (argument -c) is not valid", self->settings.container_format);
         } else {
             gsr_log(GSR_LOG_LEVEL_ERROR, "Failed to deduce container format from file extension. Use the '-c' option to specify container format");
             args_parser_print_usage();
@@ -154,18 +151,11 @@ static int recorder_setup_container(gsr_recorder *self) {
         return GSR_ERROR_GENERIC;
     }
 
-    self->force_no_audio_offset = self->settings.is_livestream || self->settings.is_output_piped || (strcmp(self->file_extension, "mp4") != 0 && strcmp(self->file_extension, "mkv") != 0 && strcmp(self->file_extension, "webm") != 0);
+    self->force_no_audio_offset = self->settings.is_output_piped || (strcmp(self->file_extension, "mp4") != 0 && strcmp(self->file_extension, "mkv") != 0 && strcmp(self->file_extension, "webm") != 0);
     self->target_fps = 1.0 / (double)self->settings.fps;
 
     self->uses_amix = gsr_audio_input_tracks_should_use_amix(self->audio_input_tracks);
     self->settings.audio_codec = select_audio_codec_with_fallback(self->settings.audio_codec, self->file_extension, self->uses_amix, self->settings.audio_codec_specified);
-    if(!self->audio_only)
-        self->settings.video_codec = video_codec_fallback_for_container(self->settings.video_codec, self->file_extension);
-
-    // The whip muxer is network only so local recordings created while streaming with whip (-ro and replay) are saved as mkv instead,
-    // see gsr_recording_output_start
-    if(strcmp(self->file_extension, "whip") == 0)
-        snprintf(self->file_extension, sizeof(self->file_extension), "mkv");
 
     return GSR_ERROR_OK;
 }
@@ -181,19 +171,6 @@ static int recorder_setup_video_sources(gsr_recorder *self) {
     }
 
     self->video_sources = &self->video_sources_data;
-
-    // (Some?) livestreaming services require at least one audio track to work.
-    // If not audio is provided then create one silent audio track.
-    if(self->settings.is_livestream && self->audio_input_tracks->num_items == 0) {
-        gsr_log(GSR_LOG_LEVEL_INFO, "live streaming but no audio track was added. Adding a silent audio track");
-        gsr_merged_audio_inputs silent_audio_track;
-        memset(&silent_audio_track, 0, sizeof(silent_audio_track));
-        gsr_audio_input silent_audio_input;
-        memset(&silent_audio_input, 0, sizeof(silent_audio_input));
-        if(!gsr_merged_audio_inputs_add(&silent_audio_track, &silent_audio_input) || !gsr_audio_input_tracks_add(self->audio_input_tracks, &silent_audio_track)) {
-            return GSR_ERROR_GENERIC;
-        }
-    }
 
     self->video_stream = NULL;
 

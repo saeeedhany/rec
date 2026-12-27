@@ -105,48 +105,6 @@ case $library in
             make install
         }
         ;;
-    mbedtls)
-        require_program cmake
-        require_program python3
-        set -- -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$deps_prefix" \
-            -DCMAKE_INSTALL_LIBDIR=lib \
-            -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
-            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -DENABLE_TESTING=OFF \
-            -DENABLE_PROGRAMS=OFF \
-            -DUSE_SHARED_MBEDTLS_LIBRARY=OFF \
-            -DUSE_STATIC_MBEDTLS_LIBRARY=ON
-        build() {
-            # The whip muxer needs dtls-srtp, which mbedtls doesn't enable by default.
-            python3 "$source_dir/scripts/config.py" -f "$source_dir/include/mbedtls/mbedtls_config.h" set MBEDTLS_SSL_DTLS_SRTP
-            cmake -S "$source_dir" -B "$build_dir" $cmake_compilers "$@"
-            cmake --build "$build_dir" -j"$jobs"
-            cmake --install "$build_dir"
-        }
-        ;;
-    srt)
-        require_program cmake
-        set -- -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$deps_prefix" \
-            -DCMAKE_INSTALL_LIBDIR=lib \
-            -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
-            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -DENABLE_SHARED=OFF \
-            -DENABLE_STATIC=ON \
-            -DENABLE_APPS=OFF \
-            -DENABLE_EXAMPLES=OFF \
-            -DENABLE_TESTING=OFF \
-            -DENABLE_UNITTESTS=OFF \
-            -DUSE_ENCLIB=mbedtls \
-            -DMBEDTLS_PREFIX="$deps_prefix" \
-            -DSSL_REQUIRED_MODULES=mbedtls
-        build() {
-            cmake -S "$source_dir" -B "$build_dir" $cmake_compilers "$@"
-            cmake --build "$build_dir" -j"$jobs"
-            cmake --install "$build_dir"
-        }
-        ;;
     dav1d)
         require_program meson
         require_program ninja
@@ -241,8 +199,8 @@ case $library in
         require_program nasm
 
         encoders=aac,flac,libx264,libopus,libmp3lame,h264_nvenc,hevc_nvenc,av1_nvenc,h264_vaapi,hevc_vaapi,vp8_vaapi,vp9_vaapi,h264_vulkan,hevc_vulkan
-        muxers=mp4,mov,matroska,webm,flv,mpegts,hls,whip,mp3
-        protocols=file,pipe,tcp,udp,http,https,tls,rtmp,rtmps,libsrt
+        muxers=mp4,mov,matroska,webm,mpegts,mp3
+        protocols=file,pipe
         filters=abuffer,abuffersink,amix,aresample,aformat,anull
 
         if pkg-config --atleast-version=1.16 libva; then
@@ -277,7 +235,7 @@ case $library in
             --enable-pic \
             --enable-gpl \
             --enable-version3 \
-            --enable-network \
+            --disable-network \
             --enable-encoder="$encoders" \
             --enable-muxer="$muxers" \
             --enable-protocol="$protocols" \
@@ -286,8 +244,6 @@ case $library in
             --enable-libx264 \
             --enable-libopus \
             --enable-libmp3lame \
-            --enable-libsrt \
-            --enable-mbedtls \
             --enable-ffnvcodec \
             --enable-nvenc \
             --enable-cuda \
@@ -311,7 +267,7 @@ case $library in
             set -- "$@" \
                 --enable-decoder=h264,hevc,av1,vp8,vp9,libdav1d,h264_cuvid,hevc_cuvid,av1_cuvid,vp8_cuvid,vp9_cuvid,aac,opus,flac,mp3float \
                 --enable-hwaccel=h264_vaapi,hevc_vaapi,av1_vaapi,vp8_vaapi,vp9_vaapi,h264_nvdec,hevc_nvdec,av1_nvdec,vp8_nvdec,vp9_nvdec \
-                --enable-demuxer=mov,matroska,flv,mpegts,mp3 \
+                --enable-demuxer=mov,matroska,mpegts,mp3 \
                 --enable-parser=h264,hevc,av1,vp8,vp9,aac,opus,flac,mpegaudio \
                 --enable-libdav1d \
                 --enable-libx265 \

@@ -227,12 +227,8 @@ int info_command(void *userdata) {
     puts("mp4");
     puts("mkv");
     puts("webm");
-    puts("flv");
     puts("mov");
     puts("ts");
-    puts("m3u8");
-    if(av_guess_format("whip", NULL, NULL)) // Whip is only available in ffmpeg 8.0 and later
-        puts("whip");
     puts("section=capture_options");
     list_supported_capture_options(windowing.window);
 

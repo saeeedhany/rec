@@ -26,7 +26,6 @@ typedef struct {
     const char *ffmpeg_opts;
     const char *ffmpeg_video_opts;
     const char *ffmpeg_audio_opts;
-    const char *auth;
     bool audio_codec_specified;
     bool verbose;
     bool gl_debug;
@@ -40,7 +39,6 @@ typedef struct {
     bool restart_replay_on_save;
     bool write_first_frame_ts;
     bool is_replaying;
-    bool is_livestream;
     bool is_output_piped;
     bool low_latency_recording;
     bool very_old_gpu;

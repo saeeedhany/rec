@@ -176,16 +176,13 @@ gsr_audio_codec select_audio_codec_with_fallback(gsr_audio_codec audio_codec, co
                 if(strcmp(file_extension, "webm") == 0) {
                     audio_codec = GSR_AUDIO_CODEC_OPUS;
                     reason = ".webm files only support the opus audio codec";
-                } else if(strcmp(file_extension, "whip") == 0) {
-                    audio_codec = GSR_AUDIO_CODEC_OPUS;
-                    reason = "whip (webrtc) only supports the opus audio codec";
                 }
                 break;
             }
             case GSR_AUDIO_CODEC_OPUS: {
-                if(strcmp(file_extension, "mp4") != 0 && strcmp(file_extension, "mkv") != 0 && strcmp(file_extension, "webm") != 0 && strcmp(file_extension, "ts") != 0 && strcmp(file_extension, "whip") != 0) {
+                if(strcmp(file_extension, "mp4") != 0 && strcmp(file_extension, "mkv") != 0 && strcmp(file_extension, "webm") != 0 && strcmp(file_extension, "ts") != 0) {
                     audio_codec = GSR_AUDIO_CODEC_AAC;
-                    reason = "the opus audio codec is only supported by .mp4, .mkv, .webm, .ts and whip outputs";
+                    reason = "the opus audio codec is only supported by .mp4, .mkv, .webm and .ts files";
                 }
                 break;
             }
@@ -194,9 +191,6 @@ gsr_audio_codec select_audio_codec_with_fallback(gsr_audio_codec audio_codec, co
                 if(strcmp(file_extension, "webm") == 0) {
                     audio_codec = GSR_AUDIO_CODEC_OPUS;
                     reason = ".webm files only support the opus audio codec";
-                } else if(strcmp(file_extension, "whip") == 0) {
-                    audio_codec = GSR_AUDIO_CODEC_OPUS;
-                    reason = "whip (webrtc) only supports the opus audio codec";
                 } else if(strcmp(file_extension, "mp4") != 0 && strcmp(file_extension, "mkv") != 0) {
                     audio_codec = GSR_AUDIO_CODEC_AAC;
                     reason = "the flac audio codec is only supported by .mp4 and .mkv files";
@@ -214,26 +208,6 @@ gsr_audio_codec select_audio_codec_with_fallback(gsr_audio_codec audio_codec, co
         gsr_log(GSR_LOG_LEVEL_WARNING, "%s, changing audio codec from %s to %s", reason, audio_codec_get_name(requested_audio_codec), audio_codec_get_name(audio_codec));
 
     return audio_codec;
-}
-
-gsr_video_codec video_codec_fallback_for_container(gsr_video_codec video_codec, const char *file_extension) {
-    if(strcmp(file_extension, "whip") != 0)
-        return video_codec;
-
-    if(video_codec == (gsr_video_codec)GSR_VIDEO_CODEC_AUTO) {
-        gsr_log(GSR_LOG_LEVEL_INFO, "using h264 encoder because a codec was not specified and whip (webrtc) in ffmpeg currently only supports the h264 video codec");
-        return GSR_VIDEO_CODEC_H264;
-    }
-
-    if(video_codec != GSR_VIDEO_CODEC_H264 && video_codec != GSR_VIDEO_CODEC_H264_VULKAN) {
-        if(video_codec_is_hdr(video_codec))
-            gsr_log(GSR_LOG_LEVEL_WARNING, "whip (webrtc) in ffmpeg currently only supports the h264 video codec, falling back to h264 instead. HDR is tonemapped to sdr");
-        else
-            gsr_log(GSR_LOG_LEVEL_WARNING, "whip (webrtc) in ffmpeg currently only supports the h264 video codec, falling back to h264 instead.");
-        return video_codec_is_vulkan(video_codec) ? GSR_VIDEO_CODEC_H264_VULKAN : GSR_VIDEO_CODEC_H264;
-    }
-
-    return video_codec;
 }
 
 static const gsr_supported_video_codec* get_supported_video_codec(const gsr_supported_video_codecs *supported_video_codecs, gsr_video_codec video_codec) {
@@ -581,18 +555,6 @@ int select_video_codec_with_fallback(vec2i video_size, gsr_recorder_settings *se
                     return GSR_ERROR_NO_VIDEO_CODEC_AVAILABLE;
                 }
             }
-        }
-    }
-
-    if(LIBAVFORMAT_VERSION_INT < AV_VERSION_INT(60, 10, 100) && strcmp(file_extension, "flv") == 0) {
-        if(settings->video_codec != GSR_VIDEO_CODEC_H264) {
-            settings->video_codec = GSR_VIDEO_CODEC_H264;
-            gsr_log(GSR_LOG_LEVEL_WARNING, "hevc/av1 is not compatible with flv in your outdated version of ffmpeg, falling back to h264 instead.");
-        }
-    } else if(strcmp(file_extension, "m3u8") == 0) {
-        if(video_codec_is_av1(settings->video_codec)) {
-            settings->video_codec = GSR_VIDEO_CODEC_HEVC;
-            gsr_log(GSR_LOG_LEVEL_WARNING, "av1 is not compatible with hls (m3u8), falling back to hevc instead.");
         }
     }
 
