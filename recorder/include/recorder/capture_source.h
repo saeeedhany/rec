@@ -7,7 +7,6 @@
 #include "../vec2.h"
 #include "../args_parser.h"
 #include "../capture/capture.h"
-#include "../capture/v4l2.h"
 
 #define GSR_CAPTURE_SOURCE_NAME_MAX_SIZE 256
 
@@ -28,7 +27,6 @@ typedef struct {
     CaptureSourceType type;
     gsr_capture_alignment halign;
     gsr_capture_alignment valign;
-    gsr_capture_v4l2_pixfmt v4l2_pixfmt;
     uint32_t flip;
     vvec2i pos;
     vvec2i size;
@@ -36,8 +34,6 @@ typedef struct {
     vec2i region_size;
     bool region_set;
     int64_t window_id;
-    int camera_fps;
-    vec2i camera_resolution;
 } gsr_capture_source;
 
 typedef struct {
@@ -53,7 +49,6 @@ int gsr_capture_sources_parse(gsr_capture_sources *self, const char *capture_sou
 void gsr_capture_sources_deinit(gsr_capture_sources *self);
 
 bool gsr_capture_sources_has_type(const gsr_capture_sources *self, CaptureSourceType type);
-bool gsr_capture_sources_has_damage_tracked_target(const gsr_capture_sources *self);
 bool gsr_capture_sources_has_region_set(const gsr_capture_sources *self);
 bool gsr_capture_sources_has_monitor_or_region(const gsr_capture_sources *self);
 /* Only monitors and regions captured with kms support hdr */

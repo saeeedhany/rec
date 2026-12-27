@@ -177,7 +177,6 @@ static int gsr_capture_nvfbc_setup_handle(gsr_capture_nvfbc *self) {
         goto error_cleanup;
     }
 
-    assert(gsr_window_get_display_server(self->params.egl->window) == GSR_DISPLAY_SERVER_X11);
     Display *display = gsr_window_get_display(self->params.egl->window);
 
     self->tracking_width = XWidthOfScreen(DefaultScreenOfDisplay(display));
@@ -260,7 +259,7 @@ static void gsr_capture_nvfbc_stop(gsr_capture_nvfbc *self) {
 /* The returned monitor is in x11 screen coordinates when the whole x11 screen is captured, in which case there is no drm framebuffer to match */
 static gsr_monitor gsr_capture_nvfbc_get_monitor(gsr_capture_nvfbc *self) {
     gsr_monitor monitor;
-    if(self->tracking_type == NVFBC_TRACKING_OUTPUT && get_monitor_by_name(self->params.egl->window, self->params.egl->card_path, GSR_CONNECTION_X11, self->params.display_to_capture, &monitor))
+    if(self->tracking_type == NVFBC_TRACKING_OUTPUT && get_monitor_by_name(self->params.egl->window, self->params.display_to_capture, &monitor))
         return monitor;
 
     memset(&monitor, 0, sizeof(monitor));

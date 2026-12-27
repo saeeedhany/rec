@@ -14,8 +14,7 @@ if add_languages('cpp', native : false, required : ffmpeg_decoding)
     build_env.set('CXX', ' '.join(meson.get_compiler('cpp').cmd_array()))
 endif
 
-# srt links against mbedtls and ffmpeg links against all of them, so the order matters.
-libraries = ['nv-codec-headers', 'x264', 'opus', 'lame', 'mbedtls', 'srt']
+libraries = ['nv-codec-headers', 'x264', 'opus', 'lame']
 if ffmpeg_decoding
     libraries += ['dav1d', 'x265', 'svt-av1', 'libvpx']
 endif

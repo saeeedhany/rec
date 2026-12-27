@@ -185,13 +185,8 @@ AVCodecContext *create_video_codec_context(enum AVPixelFormat pix_fmt, const AVC
 
     //av_opt_set(codec_context->priv_data, "bsf", "hevc_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9", 0);
 
-    if(settings->tune == GSR_TUNE_QUALITY) {
-        // WebRTC (whip) doesn't support b-frames
-        if(settings->container_format && strcmp(settings->container_format, "whip") == 0)
-            gsr_log(GSR_LOG_LEVEL_WARNING, "whip (webrtc) doesn't support b-frames, ignoring b-frames that would otherwise be enabled by -tune quality");
-        else
-            codec_context->max_b_frames = 2;
-    }
+    if(settings->tune == GSR_TUNE_QUALITY)
+        codec_context->max_b_frames = 2;
 
     codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
 
@@ -327,7 +322,7 @@ bool open_video_hardware(AVCodecContext *codec_context, bool low_power, const gs
         av_dict_set_int(&options, "async_depth", 3, 0);
         // TODO: Set "ull" or "ll" only if low power mode is not enabled
         av_dict_set(&options, "tune", "ll", 0); // Low latency
-        av_dict_set(&options, "usage", settings->is_livestream ? "stream" : "record", 0);
+        av_dict_set(&options, "usage", "record", 0);
         av_dict_set(&options, "content", "rendered", 0); // Game or 3D content
 
         if(codec_context->codec_id == AV_CODEC_ID_H264) {

@@ -1,7 +1,6 @@
 #include "../../include/recorder/windowing.h"
 #include "../../include/recorder/error.h"
 #include "../../include/window/x11.h"
-#include "../../include/window/wayland.h"
 #include "../../include/utils.h"
 #include "../../include/log.h"
 
@@ -57,13 +56,6 @@ static void disable_prime_run(void) {
     unsetenv("DRI_PRIME");
 }
 
-static gsr_window* window_create(Display *display, bool wayland) {
-    if(wayland)
-        return gsr_window_wayland_create();
-    else
-        return gsr_window_x11_create(display);
-}
-
 bool monitor_capture_use_drm(const gsr_egl *egl) {
     return !egl->x11_primary_provider_is_nvidia;
 }
@@ -74,23 +66,24 @@ int gsr_windowing_init(gsr_windowing *self, const gsr_windowing_params *params) 
 
     disable_prime_run();
 
-    bool wayland = false;
     self->display = XOpenDisplay(NULL);
-    if(self->display) {
-        if(params->listen_to_x11_events)
-            XSelectInput(self->display, DefaultRootWindow(self->display), PropertyChangeMask);
-    } else {
-        wayland = true;
-        gsr_log(GSR_LOG_LEVEL_WARNING, "failed to connect to the X server. Assuming wayland is running without Xwayland");
+    if(!self->display) {
+        gsr_log(GSR_LOG_LEVEL_ERROR, "failed to connect to the X server");
+        return GSR_ERROR_GENERIC;
     }
+
+    if(params->listen_to_x11_events)
+        XSelectInput(self->display, DefaultRootWindow(self->display), PropertyChangeMask);
 
     XSetErrorHandler(x11_error_handler);
     XSetIOErrorHandler(x11_io_error_handler);
 
-    if(!wayland)
-        wayland = is_xwayland(self->display);
+    if(is_xwayland(self->display)) {
+        gsr_log(GSR_LOG_LEVEL_ERROR, "wayland is not supported, only X11");
+        return GSR_ERROR_UNSUPPORTED;
+    }
 
-    self->window = window_create(self->display, wayland);
+    self->window = gsr_window_x11_create(self->display);
     if(!self->window) {
         gsr_log(GSR_LOG_LEVEL_ERROR, "failed to create window");
         return GSR_ERROR_GENERIC;
@@ -99,44 +92,15 @@ int gsr_windowing_init(gsr_windowing *self, const gsr_windowing_params *params) 
     return GSR_ERROR_OK;
 }
 
-static void monitor_found_callback(const gsr_monitor *monitor, void *userdata) {
-    (void)monitor;
-    *(bool*)userdata = true;
-}
-
-/* Used when no monitor to capture is specified, to match the gpu that would be used when capturing the first monitor */
-static bool get_first_monitor_card_path(const gsr_window *window, char *card_path) {
-    gsr_dri_cards cards;
-    gsr_dri_cards_get(&cards);
-
-    for(int i = 0; i < cards.num_cards; ++i) {
-        bool monitor_found = false;
-        for_each_active_monitor_output(window, cards.paths[i], GSR_CONNECTION_DRM, monitor_found_callback, &monitor_found);
-        if(monitor_found) {
-            snprintf(card_path, GSR_DRI_CARD_PATH_MAX_SIZE, "%s", cards.paths[i]);
-            return true;
-        }
-    }
-
-    return false;
-}
-
 static bool get_monitor_to_capture_card_path(const gsr_window *window, const gsr_windowing_params *params, char *card_path) {
     card_path[0] = '\0';
     if(!params->monitor_capture)
         return false;
 
-    const bool wayland = gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_WAYLAND;
     if(!params->monitor_to_capture || params->monitor_to_capture[0] == '\0')
-        return wayland && get_first_monitor_card_path(window, card_path);
-
-    if(!gsr_get_monitor_card_path(window, params->monitor_to_capture, card_path)) {
-        if(wayland)
-            gsr_log(GSR_LOG_LEVEL_WARNING, "failed to find the gpu that the monitor \"%s\" is connected to, using the display server gpu instead", params->monitor_to_capture);
         return false;
-    }
 
-    return true;
+    return gsr_get_monitor_card_path(window, params->monitor_to_capture, card_path);
 }
 
 int gsr_windowing_load_egl(gsr_windowing *self, const gsr_windowing_params *params) {
@@ -192,8 +156,4 @@ void gsr_windowing_deinit(gsr_windowing *self) {
         //XCloseDisplay(self->display);
         self->display = NULL;
     }
-}
-
-bool gsr_windowing_is_wayland(const gsr_windowing *self) {
-    return gsr_window_get_display_server(self->window) == GSR_DISPLAY_SERVER_WAYLAND;
 }

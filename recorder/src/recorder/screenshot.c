@@ -163,7 +163,7 @@ int gsr_screenshot_take(const gsr_screenshot_params *params) {
         bool all_sources_captured = true;
         for(size_t video_source_index = 0; video_source_index < video_sources->num_items; ++video_source_index) {
             gsr_video_source *video_source = &video_sources->items[video_source_index];
-            // It can fail, for example when capturing portal and the target is a monitor that hasn't been updated.
+            // It can fail, for example when the target is a monitor that hasn't been updated.
             // This can also happen for example if the system suspends and the monitor to capture's framebuffer is gone, or if the target window disappeared.
             if(gsr_capture_capture(video_source->capture, &video_source->metadata, output_color_conversion) != 0)
                 all_sources_captured = false;

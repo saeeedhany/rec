@@ -26,7 +26,6 @@ void gsr_capture_source_init(gsr_capture_source *self, vec2i region_position, ve
     self->type = GSR_CAPTURE_SOURCE_TYPE_WINDOW;
     self->halign = GSR_CAPTURE_ALIGN_CENTER;
     self->valign = GSR_CAPTURE_ALIGN_CENTER;
-    self->v4l2_pixfmt = GSR_CAPTURE_V4L2_PIXFMT_AUTO;
     self->flip = GSR_FLIP_NONE;
     self->pos = (vvec2i){0, 0, VVEC2I_TYPE_PIXELS, VVEC2I_TYPE_PIXELS};
     self->size = (vvec2i){100, 100, VVEC2I_TYPE_SCALAR, VVEC2I_TYPE_SCALAR};
@@ -67,12 +66,8 @@ static void capture_source_type_from_string(const char *capture_source_str, size
 
     if(size == 7 && memcmp(capture_source_str_n, "focused", 7) == 0) {
         capture_source->type = GSR_CAPTURE_SOURCE_TYPE_FOCUSED_WINDOW;
-    } else if(size == 6 && memcmp(capture_source_str_n, "portal", 6) == 0) {
-        capture_source->type = GSR_CAPTURE_SOURCE_TYPE_PORTAL;
     } else if(size == 6 && memcmp(capture_source_str_n, "region", 6) == 0) {
         capture_source->type = GSR_CAPTURE_SOURCE_TYPE_REGION;
-    } else if(size >= 10 && memcmp(capture_source_str_n, "/dev/video", 10) == 0) {
-        capture_source->type = GSR_CAPTURE_SOURCE_TYPE_V4L2;
     } else if(sscanf(capture_source_str_n, "%dx%d+%d+%d", &capture_source->region_size.x, &capture_source->region_size.y, &capture_source->region_pos.x, &capture_source->region_pos.y) == 4) {
         capture_source->type = GSR_CAPTURE_SOURCE_TYPE_REGION;
         capture_source->region_set = true;
@@ -92,21 +87,6 @@ static bool string_to_capture_alignment(const char *str, size_t len, gsr_capture
         return true;
     } else if(len == 3 && memcmp(str, "end", 3) == 0) {
         *alignment = GSR_CAPTURE_ALIGN_END;
-        return true;
-    } else {
-        return false;
-    }
-}
-
-static bool string_to_v4l2_pixfmt(const char *str, size_t len, gsr_capture_v4l2_pixfmt *pixfmt) {
-    if(len == 4 && memcmp(str, "auto", 4) == 0) {
-        *pixfmt = GSR_CAPTURE_V4L2_PIXFMT_AUTO;
-        return true;
-    } else if(len == 4 && memcmp(str, "yuyv", 4) == 0) {
-        *pixfmt = GSR_CAPTURE_V4L2_PIXFMT_YUYV;
-        return true;
-    } else if(len == 5 && memcmp(str, "mjpeg", 5) == 0) {
-        *pixfmt = GSR_CAPTURE_V4L2_PIXFMT_MJPEG;
         return true;
     } else {
         return false;
@@ -189,14 +169,6 @@ static bool parse_capture_source_options_callback(const char *sub, size_t size, 
             parse_userdata->error = GSR_ERROR_GENERIC;
             return false;
         }
-    } else if(gsr_string_starts_with(sub, size, "pixfmt=")) {
-        sub += 7;
-        size -= 7;
-        if(!string_to_v4l2_pixfmt(sub, size, &capture_source->v4l2_pixfmt)) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "invalid v4l2 pixfmt value for option pixfmt: \"%.*s\", expected a \"auto\", \"yuyv\" or \"mjpeg\"", (int)size, sub);
-            parse_userdata->error = GSR_ERROR_GENERIC;
-            return false;
-        }
     } else if(gsr_string_starts_with(sub, size, "hflip=")) {
         sub += 6;
         size -= 6;
@@ -221,32 +193,8 @@ static bool parse_capture_source_options_callback(const char *sub, size_t size, 
 
         if(vflip)
             capture_source->flip |= GSR_FLIP_VERTICAL;
-    } else if(gsr_string_starts_with(sub, size, "camera_fps=")) {
-        sub += 11;
-        size -= 11;
-        if(!gsr_string_to_int(sub, size, &capture_source->camera_fps)) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "invalid capture target value for option camera_fps: \"%.*s\", expected a number", (int)size, sub);
-            parse_userdata->error = GSR_ERROR_GENERIC;
-            return false;
-        }
-    } else if(gsr_string_starts_with(sub, size, "camera_width=")) {
-        sub += 13;
-        size -= 13;
-        if(!gsr_string_to_int(sub, size, &capture_source->camera_resolution.x)) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "invalid capture target value for option camera_width: \"%.*s\", expected a number", (int)size, sub);
-            parse_userdata->error = GSR_ERROR_GENERIC;
-            return false;
-        }
-    } else if(gsr_string_starts_with(sub, size, "camera_height=")) {
-        sub += 14;
-        size -= 14;
-        if(!gsr_string_to_int(sub, size, &capture_source->camera_resolution.y)) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "invalid capture target value for option camera_height: \"%.*s\", expected a number", (int)size, sub);
-            parse_userdata->error = GSR_ERROR_GENERIC;
-            return false;
-        }
     } else {
-        gsr_log(GSR_LOG_LEVEL_ERROR, "invalid capture target option \"%.*s\", expected x, y, width, height, halign, valign, pixfmt, hflip, vflip, camera_fps, camera_width or camera_height", (int)size, sub);
+        gsr_log(GSR_LOG_LEVEL_ERROR, "invalid capture target option \"%.*s\", expected x, y, width, height, halign, valign, hflip or vflip", (int)size, sub);
         parse_userdata->error = GSR_ERROR_GENERIC;
         return false;
     }
@@ -289,10 +237,6 @@ static bool parse_capture_source_arg_callback(const char *sub, size_t size, void
         capture_source.type = GSR_CAPTURE_SOURCE_TYPE_WINDOW;
         sub += 7;
         capture_source_size -= 7;
-    } else if(gsr_string_starts_with(sub, capture_source_size, "v4l2:")) {
-        capture_source.type = GSR_CAPTURE_SOURCE_TYPE_V4L2;
-        sub += 5;
-        capture_source_size -= 5;
     } else {
         capture_source_type_from_string(sub, capture_source_size, &capture_source);
     }
@@ -372,14 +316,6 @@ bool gsr_capture_sources_supports_hdr(const gsr_capture_sources *self, bool moni
             return false;
     }
     return true;
-}
-
-bool gsr_capture_sources_has_damage_tracked_target(const gsr_capture_sources *self) {
-    for(size_t i = 0; i < self->num_items; ++i) {
-        if(self->items[i].type != GSR_CAPTURE_SOURCE_TYPE_V4L2)
-            return true;
-    }
-    return false;
 }
 
 bool gsr_capture_sources_has_region_set(const gsr_capture_sources *self) {

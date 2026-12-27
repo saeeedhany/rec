@@ -6,7 +6,6 @@ int version_command(void *userdata);
 int info_command(void *userdata);
 int list_audio_devices_command(void *userdata);
 int list_application_audio_command(void *userdata);
-int list_v4l2_devices(void *userdata);
 int list_capture_options_command(const char *card_path, void *userdata);
 int list_monitors_command(void *userdata);
 

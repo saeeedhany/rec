@@ -4,7 +4,7 @@ gpu-screen-recorder \- The fastest screen recording tool for Linux
 .SH SYNOPSIS
 .B gpu-screen-recorder
 .B \-w
-.I window_id|monitor|focused|portal|region|v4l2_device_path
+.I window_id|monitor|focused|region
 .RI [ options ]
 .B \-o
 .I output_file
@@ -20,8 +20,6 @@ gpu-screen-recorder \- The fastest screen recording tool for Linux
 |
 .B \-\-list\-monitors
 |
-.B \-\-list\-v4l2\-devices
-|
 .B \-\-list\-audio\-devices
 |
 .B \-\-list\-application\-audio
@@ -29,8 +27,8 @@ gpu-screen-recorder \- The fastest screen recording tool for Linux
 .B gpu-screen-recorder
 is the fastest screen recording tool for Linux. It uses the GPU
 only to record the screen to minimize system performance impact. It supports recording,
-live streaming, instant replay (similar to NVIDIA ShadowPlay), and
-screenshot capture. The tool works on both X11 and Wayland with AMD,
+instant replay (similar to NVIDIA ShadowPlay), and
+screenshot capture. The tool works on X11 with AMD,
 Intel, and NVIDIA graphics cards.
 .PP
 Key features include:
@@ -42,8 +40,6 @@ Support for HDR recording (HEVC HDR and AV1 HDR)
 .IP \(bu 3
 Instant replay buffer (last N seconds recording)
 .IP \(bu 3
-Live streaming capabilities
-.IP \(bu 3
 Audio recording from devices and applications (PipeWire required for app audio)
 .IP \(bu 3
 Plugin system for custom graphics overlay
@@ -53,7 +49,7 @@ Minimal performance impact compared to traditional screen recorders
 .SH OPTIONS
 .SS Capture Options
 .TP
-.BI \-w " window_id|monitor|focused|portal|region|v4l2_device_path"
+.BI \-w " window_id|monitor|focused|region"
 Specify what to record. This option is optional. When it's not used then
 .B \-a
 is required and only audio is recorded, for example:
@@ -77,9 +73,6 @@ Formats:
 .B focused
 - Record the currently focused window (X11 only) (use with -s option)
 .IP \(bu 3
-.B portal
-- Use xdg-desktop-portal with PipeWire (Wayland only)
-.IP \(bu 3
 .B region
 - Record a specific region (use with
 .B \-region
@@ -89,14 +82,8 @@ Monitor name (e.g.,
 .BR DP\-1 )
 - Record specific monitor
 .IP \(bu 3
-V4L2 device path (e.g.,
-.BR /dev/video0 )
-- Record camera device (V4L2).
-
-Other applications can't use the camera when GPU Screen Recorder is using the camera and GPU Screen Recorder may not be able to use the camera if another application is already using the camera
-.IP \(bu 3
 Combine sources with | (e.g.,
-.BR "monitor:screen|v4l2:/dev/video0" )
+.BR "window:0x1200003|window:0x1400003" )
 .RE
 .PP
 Run
@@ -172,74 +159,16 @@ Set to
 by default
 .RE
 .PP
-These are the additional options available for camera (V4L2) sources (optional):
-.RS
-.IP \(bu 3
-.B pixfmt
-- The pixel format, should be either
-.BR "auto",
-.B yuyv
-or
-.BR "mjpeg".
-Set to
-.B auto
-by default
-.IP \(bu 3
-.B camera_fps
-- The camera fps. Has to match a camera fps returned in
-.B --info
-or
-.B --list-v4l2-devices
-for the device.
-
-A value of 0 means to use the best option available.
-.IP \(bu 3
-.B camera_width
-- The camera width in pixels. Has to match a camera width returned in
-.B --info
-or
-.B --list-v4l2-devices
-for the device.
-
-A value of 0 means to use the best option available.
-.IP \(bu 3
-.B camera_height
-- The camera height in pixels. Has to match a camera height returned in
-.B --info
-or
-.B --list-v4l2-devices
-for the device.
-
-A value of 0 means to use the best option available.
-.RE
-.PP
-When the size that the camera is drawn at in the video is known, which is when the camera source has the
-.B width
-and
-.B height
-options (for example
-.BR "/dev/video0;width=30%;height=30%" )
-or when
-.B -s
-is used, the smallest camera resolution that covers that size (with the closest aspect ratio) is used. This reduces cpu usage when the camera uses mjpeg.
-.B camera_width
-and
-.B camera_height
-are then only used if they are smaller than that resolution. Otherwise the highest camera resolution is used, or
-.B camera_width
-and
-.B camera_height
-if they are set.
 .TP
 .BI \-region " WxH+X+Y"
 Specify region to capture when using
 .BR \-w " region."
 Format is width x height + X offset + Y offset. Set width and height to 0 to capture the whole monitor that contains the position.
 
-It is compatible with tools such as slop (X11) and slurp (Wayland).
+It is compatible with tools such as slop.
 .TP
 .BI \-c " container_format"
-Container format (mp4, mkv, flv, webm, mp3). Defaults to extension from
+Container format (mp4, mkv, webm, mp3). Defaults to extension from
 .B \-o
 filename.
 .br
@@ -275,10 +204,6 @@ Start with the sources marked with mic: on or off (default: yes). SIGRTMIN+7 tur
 .TP
 .BI \-cursor " yes|no"
 Record cursor (default: yes).
-.TP
-.BI \-restore\-portal\-session " yes|no"
-Restore previous portal session (used with -w portal option, default: no).
-.SS Audio Options
 .TP
 .BI \-a " audio_source"
 Audio device or application to record. Can be specified multiple times.
@@ -331,7 +256,7 @@ Audio bitrate in kbps (default: 128 for opus/flac, 160 for aac, 192 for mp3). 0 
 Video codec:
 .BR auto ", " h264 ", " hevc ", " av1 ", " vp8 ", " vp9 ", " hevc_hdr ", " av1_hdr ", " hevc_10bit ", " av1_10bit ", " h264_vulkan ", " hevc_vulkan ", " hevc_10bit_vulkan ", " av1_vulkan ", " av1_hdr_vulkan ", " av1_10bit_vulkan
 
-HDR options not available on X11 or portal capture. 10-bit capture reduces banding but may not be supported properly by all video players.
+HDR options not available on X11. 10-bit capture reduces banding but may not be supported properly by all video players.
 .br
 Vulkan codec options are experimental. They may not work properly on your system because of GPU driver issues.
 .br
@@ -345,12 +270,12 @@ where the GPU gets downclocked when using nvenc (regular video codecs on NVIDIA)
 Quality preset (medium, high, very_high, ultra) for QP/VBR mode, or bitrate (kbps) for CBR mode (default: very_high).
 .TP
 .BI \-bm " auto|qp|vbr|cbr"
-Bitrate mode (default: auto -> qp). CBR recommended for replay buffer and live streaming.
+Bitrate mode (default: auto -> qp). CBR recommended for replay buffer.
 
 QP means to capture with constant quality, even in motion, while VBR and CBR means to capture with constant size.
 .TP
 .BI \-fm " cfr|vfr|content"
-Frame rate mode: cfr (constant), vfr (variable), or content (match content) (default: vfr). Content mode is only available on X11 or portal capture.
+Frame rate mode: cfr (constant), vfr (variable), or content (match content) (default: vfr). Content mode is only available on X11.
 
 Content mode (-fm content) syncs video to the captured content and is recommended for smoothest video when the game is running
 at the same frame rate or lower than what you are trying to record at.
@@ -411,13 +336,10 @@ Load plugin (.so file). Can be specified multiple times.
 .BI \-sc " script_path"
 Script to run after saving video. Receives filepath and type ("regular", "replay", "screenshot").
 .TP
-.BI \-portal\-session\-token\-filepath " path"
-Portal session token file (default: ~/.config/gpu-screen-recorder/restore_token).
-.TP
 .BI \-ffmpeg-opts " options"
 Additional arguments to pass to FFmpeg for the file in a list of key-values pairs in the format "key=value;key=value",
 .br
-for example: -ffmpeg-opts "hls_list_size=3;hls_time=1;hls_flags=delete_segments".
+for example: -ffmpeg-opts "movflags=+faststart".
 .br
 Note: this overwrites options set by GPU Screen Recorder with the same name.
 .TP
@@ -434,17 +356,6 @@ Additional arguments to pass to FFmpeg for the audio in a list of key-values pai
 for example: -ffmpeg-audio-opts "aac_coder=fast;aac_pce=true".
 .br
 Note: this overwrites options set by GPU Screen Recorder with the same name.
-.TP
-.BI \-auth " token"
-The optional bearer token to use for authorization when streaming, for example when using the whip protocol (-c whip).
-.br
-For servers with username/password authentication the token can be set to "username:password". Whip streaming requires FFmpeg version 8.0 or later.
-.br
-The token can alternatively be provided in the GSR_AUTH environment variable to keep it out of the process command line. The -auth option takes precedence over the environment variable.
-.br
-When streaming with whip the muxer option ts_buffer_size is set to 4194304 by default. It can be overridden with -ffmpeg-opts "ts_buffer_size=<value>".
-.br
-The kernel silently caps the buffer at the net.core.wmem_max sysctl (usually only ~208kb). If whip streaming stops with "UDP send blocked" errors then raise it, for example: sysctl -w net.core.wmem_max=8388608
 .TP
 .BI \-gl\-debug " yes|no"
 OpenGL debug output (default: no).
@@ -475,7 +386,7 @@ When enabled, writes a timestamp file with extra extension \fI.ts\fR next to the
 monotonic_microsec	realtime_microsec
 <monotonic_microsec>	<realtime_microsec>
 .fi
-(default: no). Ignored for live streaming and when output is piped.
+(default: no). Ignored when output is piped.
 .TP
 .BI \-ipc " socket_path"
 Listen for commands on a unix domain socket at
@@ -490,7 +401,7 @@ section for the protocol. Has no effect when taking a screenshot.
 Output file path (or directory for replay mode). Required except when outputting to stdout.
 .TP
 .BI \-ro " directory"
-Output directory for regular recordings during replay/streaming mode.
+Output directory for regular recordings during replay mode.
 .SS Information Commands
 .TP
 .B \-\-help
@@ -511,13 +422,10 @@ or
 which is faster.
 .TP
 .B \-\-list\-capture\-options
-List available capture sources (window, monitors, portal, v4l2 device path).
+List available capture sources (window, monitors).
 .TP
 .B \-\-list\-monitors
 List available monitors.
-.TP
-.B \-\-list\-v4l2\-devices
-List available cameras devices (V4L2).
 .TP
 .B \-\-list\-audio\-devices
 List available audio devices.
@@ -534,10 +442,10 @@ Stop and save recording (stop without save in replay mode).
 Save replay (replay mode only).
 .TP
 .B SIGUSR2
-Pause/unpause recording (not for streaming/replay).
+Pause/unpause recording (not for replay).
 .TP
 .B SIGRTMIN
-Start/stop regular recording during replay/streaming.
+Start/stop regular recording during replay.
 .TP
 .B SIGRTMIN+1
 Save last 10 seconds (replay mode).
@@ -638,27 +546,27 @@ is omitted or null, or when
 is omitted or null. The reply contains the path of the saved file.
 .TP
 .B toggle-pause
-Pause/unpause recording (not for streaming/replay).
+Pause/unpause recording (not for replay).
 .TP
 .B set-paused
-Pause/unpause recording (not for streaming/replay).
+Pause/unpause recording (not for replay).
 .B data
 has to be true to pause or false to unpause. Unlike
 .B toggle-pause
 this doesn't fail when the recording is already paused/unpaused.
 .TP
 .B toggle-replay-recording
-Start/stop regular recording during replay/streaming, which requires the
+Start/stop regular recording during replay, which requires the
 .B \-ro
 option.
 .TP
 .B start-replay-recording
-Start regular recording during replay/streaming, which requires the
+Start regular recording during replay, which requires the
 .B \-ro
 option. Does nothing when a recording is already running.
 .TP
 .B stop-replay-recording
-Stop the regular recording that runs during replay/streaming. Fails when no recording is running.
+Stop the regular recording that runs during replay. Fails when no recording is running.
 The reply contains the path of the saved file.
 .PP
 Example:
@@ -724,24 +632,10 @@ gpu-screen-recorder -w $(slop) -o video.mp4
 .RE
 .fi
 .PP
-.B Record region using slurp:
-.nf
-.RS
-gpu-screen-recorder -w $(slurp -f "%wx%h+%x+%y") -o video.mp4
-.RE
-.fi
-.PP
 .B Instant replay and launch a script when saving replay:
 .nf
 .RS
 gpu-screen-recorder -w screen -c mp4 -r 60 -sc ./script.sh -o ~/Videos
-.RE
-.fi
-.PP
-.B Stream to Twitch with constant bitrate mode:
-.nf
-.RS
-gpu-screen-recorder -w screen -c flv -a default_output -bm cbr -q 8000 -o "rtmp://live.twitch.tv/app/stream_key"
 .RE
 .fi
 .PP
@@ -752,32 +646,10 @@ gpu-screen-recorder -w screen -o screenshot.jpg
 .PP
 .RE
 .fi
-.B Record screen and camera:
-.nf
-.RS
-gpu-screen-recorder -w "screen|/dev/video0" -o video.mp4
-.PP
-.RE
-.fi
-.B Record screen and camera. The camera is located at the bottom right and flipped horizontally:
-.nf
-.RS
-gpu-screen-recorder -w "screen|/dev/video0;halign=end;valign=end;hflip=true;width=30%;height=30%" -o video.mp4
-.PP
-.RE
-.fi
 .B Record two monitors, side by side (assuming the first monitor has a resolution of 1920x1080):
 .nf
 .RS
 gpu-screen-recorder -w "DP-1|DP-2;x=1920" -o video.mp4
-.RE
-.fi
-.PP
-.B Stream whip with an authorization key:
-.nf
-.RS
-gpu-screen-recorder -w screen -bm cbr -q 3500 -auth "streamtest" -c whip -o https://b.siobud.com/api/whip
-.PP
 .RE
 .fi
 .SH FILES
@@ -787,9 +659,6 @@ Environment variables for systemd service (optional).
 .TP
 .I /usr/lib/modprobe.d/gsr-nvidia.conf
 NVIDIA suspend/resume fix.
-.TP
-.I ~/.config/gpu-screen-recorder/restore_token
-Portal session token storage (default location).
 .SH TIPS
 .IP \(bu 3
 Some video editors don't support videos in variable frame rate mode.
@@ -854,4 +723,3 @@ ShadowPlay-style UI
 .br
 .BR xdotool (1),
 .BR slop (1),
-.BR slurp (1),

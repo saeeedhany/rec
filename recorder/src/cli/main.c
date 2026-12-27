@@ -240,17 +240,11 @@ static void install_signal_handlers(void) {
 }
 
 static void set_display_server_environment_variables(void) {
-    /* Some users dont have properly setup environments (no display manager that does systemctl --user import-environment DISPLAY WAYLAND_DISPLAY) */
+    /* Some users dont have properly setup environments (no display manager that does systemctl --user import-environment DISPLAY) */
     const char *display = getenv("DISPLAY");
     if(!display) {
         display = ":0";
         setenv("DISPLAY", display, true);
-    }
-
-    const char *wayland_display = getenv("WAYLAND_DISPLAY");
-    if(!wayland_display) {
-        wayland_display = "wayland-0";
-        setenv("WAYLAND_DISPLAY", wayland_display, true);
     }
 }
 
@@ -348,9 +342,6 @@ static int validate_args_with_capture_sources(args_parser *arg_parser, const gsr
             return GSR_ERROR_GENERIC;
         }
     }
-
-    if(!arg_parser->settings.restore_portal_session && gsr_capture_sources_has_type(capture_sources, GSR_CAPTURE_SOURCE_TYPE_PORTAL))
-        gsr_log(GSR_LOG_LEVEL_INFO, "option '-w portal' was used without '-restore-portal-session yes'. The previous screencast session will be ignored");
 
     return GSR_ERROR_OK;
 }
@@ -624,11 +615,6 @@ static int run(args_parser *arg_parser) {
 
     gsr_capture_sources_get_monitor_to_capture(&capture_sources, windowing.window, monitor_to_capture, sizeof(monitor_to_capture));
 
-    if(gsr_capture_sources_has_type(&capture_sources, GSR_CAPTURE_SOURCE_TYPE_PORTAL) && video_codec_is_hdr(arg_parser->settings.video_codec)) {
-        gsr_log(GSR_LOG_LEVEL_WARNING, "portal capture option doesn't support hdr yet (PipeWire doesn't support hdr), the video will be tonemapped from hdr to sdr");
-        arg_parser->settings.video_codec = hdr_video_codec_to_sdr_video_codec(arg_parser->settings.video_codec);
-    }
-
     if(gsr_windowing_load_egl(&windowing, &windowing_params) != GSR_ERROR_OK) {
         exit_code = 1;
         goto done;
@@ -644,7 +630,7 @@ static int run(args_parser *arg_parser) {
         goto done;
     }
 
-    if(!gsr_windowing_is_wayland(&windowing) && video_codec_is_hdr(arg_parser->settings.video_codec) &&
+    if(video_codec_is_hdr(arg_parser->settings.video_codec) &&
         !gsr_capture_sources_supports_hdr(&capture_sources, monitor_capture_use_drm(&windowing.egl)))
     {
         gsr_log(GSR_LOG_LEVEL_WARNING, "hdr is only supported on x11 when capturing monitors with amd/intel gpus, the video will be recorded in sdr");
@@ -652,7 +638,7 @@ static int run(args_parser *arg_parser) {
     }
 
     if(!windowing.card_path_found) {
-        gsr_log(GSR_LOG_LEVEL_ERROR, "no /dev/dri/cardX device found. Make sure that you have at least one monitor connected or record a single window instead on X11 or record with the -w portal option");
+        gsr_log(GSR_LOG_LEVEL_ERROR, "no /dev/dri/cardX device found. Make sure that you have at least one monitor connected or record a single window instead on X11");
         exit_code = 2;
         goto done;
     }
@@ -708,7 +694,6 @@ int main(int argc, char **argv) {
     arg_handlers.info = info_command;
     arg_handlers.list_audio_devices = list_audio_devices_command;
     arg_handlers.list_application_audio = list_application_audio_command;
-    arg_handlers.list_v4l2_devices = list_v4l2_devices;
     arg_handlers.list_capture_options = list_capture_options_command;
     arg_handlers.list_monitors = list_monitors_command;
 

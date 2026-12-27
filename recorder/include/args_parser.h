@@ -9,15 +9,13 @@
 
 typedef struct gsr_egl gsr_egl;
 
-#define NUM_ARGS 42
+#define NUM_ARGS 39
 
 typedef enum {
     GSR_CAPTURE_SOURCE_TYPE_WINDOW,
     GSR_CAPTURE_SOURCE_TYPE_FOCUSED_WINDOW,
     GSR_CAPTURE_SOURCE_TYPE_MONITOR,
-    GSR_CAPTURE_SOURCE_TYPE_REGION,
-    GSR_CAPTURE_SOURCE_TYPE_PORTAL,
-    GSR_CAPTURE_SOURCE_TYPE_V4L2
+    GSR_CAPTURE_SOURCE_TYPE_REGION
 } CaptureSourceType;
 
 typedef enum {
@@ -63,7 +61,6 @@ typedef struct {
     int (*info)(void *userdata);
     int (*list_audio_devices)(void *userdata);
     int (*list_application_audio)(void *userdata);
-    int (*list_v4l2_devices)(void *userdata);
     int (*list_capture_options)(const char *card_path, void *userdata);
     int (*list_monitors)(void *userdata);
 } args_handlers;

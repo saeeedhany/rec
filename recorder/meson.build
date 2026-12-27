@@ -15,7 +15,6 @@ src = [
     'src/capture/popups.c',
     'src/capture/ximage.c',
     'src/capture/kms.c',
-    'src/capture/v4l2.c',
     'src/encoder/encoder.c',
     'src/encoder/video/video.c',
     'src/encoder/video/nvenc.c',
@@ -27,7 +26,6 @@ src = [
     'src/codec_query/vulkan.c',
     'src/window/window.c',
     'src/window/x11.c',
-    'src/window/wayland.c',
     'src/replay_buffer/replay_buffer.c',
     'src/replay_buffer/replay_buffer_ram.c',
     'src/replay_buffer/replay_buffer_disk.c',
@@ -59,20 +57,13 @@ src = [
     'src/library_loader.c',
     'src/cursor.c',
     'src/damage.c',
-    'src/kms_damage.c',
     'src/image_writer.c',
     'src/args_parser.c',
-    'src/kde_night_light.c',
     'src/defs.c',
     'src/plugins.c',
-    'src/wayland_host_bridge.c',
-    'src/dbus.c',
     'src/sound.c',
     'src/cli/main.c',
 ]
-
-subdir('protocol')
-src += protocol_src
 
 cc = meson.get_compiler('c')
 m_dep = cc.find_library('m', required : true)
@@ -114,9 +105,6 @@ dep = [
     dependency('libva'),
     dependency('libva-drm'),
     dependency('libdrm'),
-    dependency('wayland-egl'),
-    dependency('wayland-client'),
-    dependency('dbus-1'),
 ]
 
 if build_machine.system() == 'linux'
@@ -126,15 +114,6 @@ if build_machine.system() == 'linux'
 endif
 
 uses_pipewire = false
-
-if get_option('portal') == true
-    src += [
-        'src/capture/portal.c',
-        'src/pipewire_video.c',
-    ]
-    add_project_arguments('-DGSR_PORTAL', language : 'c')
-    uses_pipewire = true
-endif
 
 if get_option('app_audio') == true
     src += [

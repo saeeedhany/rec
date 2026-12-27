@@ -22,12 +22,10 @@ typedef struct {
     const char *container_format;
     const char *filename;
     const char *replay_recording_directory;
-    const char *portal_session_token_filepath;
     const char *recording_saved_script;
     const char *ffmpeg_opts;
     const char *ffmpeg_video_opts;
     const char *ffmpeg_audio_opts;
-    const char *auth;
     bool audio_codec_specified;
     bool verbose;
     bool gl_debug;
@@ -38,11 +36,9 @@ typedef struct {
     bool record_popups;
     bool microphone;
     bool date_folders;
-    bool restore_portal_session;
     bool restart_replay_on_save;
     bool write_first_frame_ts;
     bool is_replaying;
-    bool is_livestream;
     bool is_output_piped;
     bool low_latency_recording;
     bool very_old_gpu;

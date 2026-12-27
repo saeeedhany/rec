@@ -5,10 +5,6 @@
 #include "../../include/capture/xcomposite.h"
 #include "../../include/capture/ximage.h"
 #include "../../include/capture/kms.h"
-#include "../../include/capture/v4l2.h"
-#ifdef GSR_PORTAL
-#include "../../include/capture/portal.h"
-#endif
 #include "../../include/args_parser.h"
 #include "../../include/utils.h"
 #include "../../include/window/window.h"
@@ -18,10 +14,6 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
-
-typedef struct {
-    const gsr_window *window;
-} monitor_output_callback_userdata;
 
 typedef struct {
     char *output_name;
@@ -36,18 +28,9 @@ typedef struct {
 } monitor_by_position_callback_userdata;
 
 static void monitor_output_callback_print(const gsr_monitor *monitor, void *userdata) {
-    const monitor_output_callback_userdata *options = userdata;
+    (void)userdata;
     vec2i monitor_position = monitor->pos;
     vec2i monitor_size = monitor->size;
-    if(gsr_window_get_display_server(options->window) == GSR_DISPLAY_SERVER_WAYLAND) {
-        gsr_monitor_rotation monitor_rotation = GSR_MONITOR_ROT_0;
-        drm_monitor_get_display_server_data(options->window, monitor, &monitor_rotation, &monitor_position);
-        if(monitor_rotation == GSR_MONITOR_ROT_90 || monitor_rotation == GSR_MONITOR_ROT_270) {
-            const int tmp = monitor_size.x;
-            monitor_size.x = monitor_size.y;
-            monitor_size.y = tmp;
-        }
-    }
     fprintf(stderr, "  \"%.*s\"    (%dx%d+%d+%d)\n", monitor->name_len, monitor->name, monitor_size.x, monitor_size.y, monitor_position.x, monitor_position.y);
 }
 
@@ -86,7 +69,7 @@ void gsr_capture_deps_init(gsr_capture_deps *self) {
 }
 
 void gsr_capture_deps_init_cursor(gsr_capture_deps *self, gsr_egl *egl, bool record_cursor) {
-    if(gsr_window_get_display_server(egl->window) != GSR_DISPLAY_SERVER_X11 || !record_cursor)
+    if(!record_cursor)
         return;
 
     self->x11_cursor_display = (Display*)gsr_window_get_display(egl->window);
@@ -102,10 +85,6 @@ void gsr_capture_deps_deinit(gsr_capture_deps *self) {
         gsr_kms_client_deinit(&self->kms_client);
         self->kms_client_initialized = false;
     }
-
-    gsr_kde_night_light_destroy(self->kde_night_light);
-    self->kde_night_light = NULL;
-    self->kde_night_light_initialized = false;
 }
 
 void gsr_capture_deps_cleanup_kms_fds(gsr_capture_deps *self) {
@@ -130,15 +109,10 @@ void gsr_capture_deps_update_kms(gsr_capture_deps *self) {
         gsr_log(GSR_LOG_LEVEL_ERROR, "failed to get kms, error: %d (%s)", self->kms_response.result, self->kms_response.err_msg);
 }
 
-/* Used together with a NULL card path to list the monitors of every gpu */
-static gsr_connection_type monitor_connection_type(const gsr_window *window) {
-    return gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_X11 ? GSR_CONNECTION_X11 : GSR_CONNECTION_DRM;
-}
-
 static bool get_first_monitor(const gsr_window *window, char *output_name, size_t output_name_size) {
     first_output_callback_userdata data;
     data.output_name = NULL;
-    for_each_active_monitor_output(window, NULL, monitor_connection_type(window), get_first_output_callback, &data);
+    for_each_active_monitor_output(window, get_first_output_callback, &data);
 
     output_name[0] = '\0';
     if(data.output_name) {
@@ -149,7 +123,6 @@ static bool get_first_monitor(const gsr_window *window, char *output_name, size_
 }
 
 static int validate_monitor_get_valid(const gsr_egl *egl, const char *window, char *output_name, size_t output_name_size) {
-    const gsr_connection_type connection_type = monitor_connection_type(egl->window);
     const bool capture_use_drm = monitor_capture_use_drm(egl);
 
     snprintf(output_name, output_name_size, "%s", window);
@@ -160,25 +133,18 @@ static int validate_monitor_get_valid(const gsr_egl *egl, const char *window, ch
         }
     } else if(capture_use_drm || (strcmp(output_name, "screen-direct") != 0 && strcmp(output_name, "screen-direct-force") != 0)) {
         gsr_monitor gmon;
-        if(!get_monitor_by_name(egl->window, NULL, connection_type, output_name, &gmon)) {
+        if(!get_monitor_by_name(egl->window, output_name, &gmon)) {
             gsr_log(GSR_LOG_LEVEL_ERROR, "display \"%s\" not found, expected one of:", output_name);
             fprintf(stderr, "  \"screen\"\n");
             if(!capture_use_drm)
                 fprintf(stderr, "  \"screen-direct\"\n");
 
-            monitor_output_callback_userdata userdata;
-            userdata.window = egl->window;
-            for_each_active_monitor_output(egl->window, NULL, connection_type, monitor_output_callback_print, &userdata);
+            for_each_active_monitor_output(egl->window, monitor_output_callback_print, NULL);
             return GSR_ERROR_MONITOR_NOT_FOUND;
         }
     }
 
     return GSR_ERROR_OK;
-}
-
-/* The region is in display server coordinates, so the display server monitor list is used instead of the drm monitor list */
-static gsr_connection_type region_connection_type(const gsr_window *window) {
-    return gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_X11 ? GSR_CONNECTION_X11 : GSR_CONNECTION_WAYLAND;
 }
 
 static bool get_monitor_by_region_center(const gsr_window *window, vec2i region_position, vec2i region_size, char *output_name, size_t output_name_size, vec2i *monitor_pos, vec2i *monitor_size, double *monitor_scale_inverted) {
@@ -188,7 +154,7 @@ static bool get_monitor_by_region_center(const gsr_window *window, vec2i region_
     data.monitor_pos = (vec2i){0, 0};
     data.monitor_size = (vec2i){0, 0};
     data.monitor_scale_inverted = 1.0;
-    for_each_active_monitor_output(window, NULL, region_connection_type(window), get_monitor_by_position_callback, &data);
+    for_each_active_monitor_output(window, get_monitor_by_position_callback, &data);
 
     output_name[0] = '\0';
     if(data.output_name) {
@@ -207,7 +173,7 @@ static int region_get_data(gsr_egl *egl, vec2i *region_size, vec2i *region_posit
     double monitor_scale_inverted = 1.0;
     if(!get_monitor_by_region_center(egl->window, *region_position, *region_size, output_name, output_name_size, &monitor_pos, &monitor_size, &monitor_scale_inverted)) {
         gsr_log(GSR_LOG_LEVEL_ERROR, "the region %dx%d+%d+%d doesn't match any monitor. Available monitors and their regions:", region_size->x, region_size->y, region_position->x, region_position->y);
-        for_each_active_monitor_output(egl->window, NULL, region_connection_type(egl->window), monitor_output_callback_print_region, NULL);
+        for_each_active_monitor_output(egl->window, monitor_output_callback_print_region, NULL);
         return GSR_ERROR_MONITOR_NOT_FOUND;
     }
 
@@ -281,7 +247,7 @@ bool gsr_capture_sources_get_monitor_to_capture(const gsr_capture_sources *self,
 static gsr_capture* create_monitor_capture(const gsr_recorder_settings *settings, gsr_egl *egl, gsr_capture_deps *deps, const gsr_capture_source *capture_source, bool prefer_ximage, int *error) {
     *error = GSR_ERROR_OK;
 
-    if(gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_X11 && prefer_ximage) {
+    if(prefer_ximage) {
         gsr_capture_ximage_params ximage_params;
         memset(&ximage_params, 0, sizeof(ximage_params));
         ximage_params.egl = egl;
@@ -305,21 +271,14 @@ static gsr_capture* create_monitor_capture(const gsr_recorder_settings *settings
             }
         }
 
-        if(!deps->kde_night_light_initialized && gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_WAYLAND) {
-            deps->kde_night_light_initialized = true;
-            deps->kde_night_light = gsr_kde_night_light_create();
-        }
-
         gsr_capture_kms_params kms_params;
         memset(&kms_params, 0, sizeof(kms_params));
         kms_params.egl = egl;
         kms_params.kms_card_path = egl->kms_card_path[0] != '\0' ? egl->kms_card_path : egl->card_path;
         kms_params.x11_cursor = &deps->x11_cursor;
         kms_params.kms_response = &deps->kms_response;
-        kms_params.kde_night_light = deps->kde_night_light;
         kms_params.display_to_capture = capture_source->name;
         kms_params.record_cursor = settings->record_cursor;
-        kms_params.track_damage = settings->framerate_mode == GSR_FRAMERATE_MODE_CONTENT && gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_WAYLAND;
         kms_params.hdr = video_codec_is_hdr(settings->video_codec);
         kms_params.fps = settings->fps;
         kms_params.output_resolution = settings->output_resolution;
@@ -350,17 +309,10 @@ static gsr_capture* create_monitor_capture(const gsr_recorder_settings *settings
 
 static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, gsr_egl *egl, gsr_capture_deps *deps, gsr_capture_source *capture_source, bool prefer_ximage, int *error) {
     bool follow_focused = false;
-    const bool wayland = gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_WAYLAND;
 
     *error = GSR_ERROR_OK;
     gsr_capture *capture = NULL;
     if(capture_source->type == GSR_CAPTURE_SOURCE_TYPE_FOCUSED_WINDOW) {
-        if(wayland) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "GPU Screen Recorder window capture only works in a pure X11 session. Xwayland is not supported. You can record a monitor instead on wayland");
-            *error = GSR_ERROR_UNSUPPORTED;
-            return NULL;
-        }
-
         if(settings->output_resolution.x <= 0 || settings->output_resolution.y <= 0) {
             gsr_log(GSR_LOG_LEVEL_ERROR, "invalid value for option -s '%dx%d' when using -w focused option. expected width and height to be greater than 0", settings->output_resolution.x, settings->output_resolution.y);
             args_parser_print_usage();
@@ -369,32 +321,6 @@ static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, g
         }
 
         follow_focused = true;
-    } else if(capture_source->type == GSR_CAPTURE_SOURCE_TYPE_PORTAL) {
-#ifdef GSR_PORTAL
-        /* Desktop portal capture on x11 doesn't seem to be hardware accelerated */
-        if(!wayland) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "desktop portal capture is not supported on X11");
-            *error = GSR_ERROR_GENERIC;
-            return NULL;
-        }
-
-        gsr_capture_portal_params portal_params;
-        memset(&portal_params, 0, sizeof(portal_params));
-        portal_params.egl = egl;
-        portal_params.record_cursor = settings->record_cursor;
-        portal_params.restore_portal_session = settings->restore_portal_session;
-        portal_params.portal_session_token_filepath = settings->portal_session_token_filepath;
-        portal_params.output_resolution = settings->output_resolution;
-        capture = gsr_capture_portal_create(&portal_params);
-        if(!capture) {
-            *error = GSR_ERROR_GENERIC;
-            return NULL;
-        }
-#else
-        gsr_log(GSR_LOG_LEVEL_ERROR, "option '-w portal' used but GPU Screen Recorder was compiled without desktop portal support. Please recompile GPU Screen recorder with the -Dportal=true option");
-        *error = GSR_ERROR_UNSUPPORTED;
-        return NULL;
-#endif
     } else if(capture_source->type == GSR_CAPTURE_SOURCE_TYPE_REGION) {
         const int region_result = region_get_data(egl, &capture_source->region_size, &capture_source->region_pos, capture_source->name, sizeof(capture_source->name));
         if(region_result != GSR_ERROR_OK) {
@@ -423,27 +349,6 @@ static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, g
                 *error = GSR_ERROR_GENERIC;
             return NULL;
         }
-    } else if(capture_source->type == GSR_CAPTURE_SOURCE_TYPE_V4L2) {
-        gsr_capture_v4l2_params v4l2_params;
-        memset(&v4l2_params, 0, sizeof(v4l2_params));
-        v4l2_params.egl = egl;
-        v4l2_params.output_resolution = settings->output_resolution;
-        v4l2_params.device_path = capture_source->name;
-        v4l2_params.pixfmt = capture_source->v4l2_pixfmt;
-        v4l2_params.camera_fps = capture_source->camera_fps;
-        v4l2_params.camera_resolution.width = capture_source->camera_resolution.x;
-        v4l2_params.camera_resolution.height = capture_source->camera_resolution.y;
-        capture = gsr_capture_v4l2_create(&v4l2_params);
-        if(!capture) {
-            *error = GSR_ERROR_GENERIC;
-            return NULL;
-        }
-    } else {
-        if(wayland) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "GPU Screen Recorder window capture only works in a pure X11 session. Xwayland is not supported. You can record a monitor instead on wayland or use -w portal option which supports window capture if your wayland compositor supports window capture");
-            *error = GSR_ERROR_UNSUPPORTED;
-            return NULL;
-        }
     }
 
     if(!capture) {
@@ -454,7 +359,7 @@ static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, g
         xcomposite_params.window = capture_source->window_id;
         xcomposite_params.follow_focused = follow_focused;
         xcomposite_params.record_cursor = settings->record_cursor;
-        xcomposite_params.popups = settings->record_popups && gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_X11;
+        xcomposite_params.popups = settings->record_popups;
         xcomposite_params.track_damage = settings->framerate_mode == GSR_FRAMERATE_MODE_CONTENT;
         xcomposite_params.output_resolution = settings->output_resolution;
         capture = gsr_capture_xcomposite_create(&xcomposite_params);
@@ -474,17 +379,13 @@ static bool video_source_size_is_relative_to_video_size(const gsr_video_source *
         || (self->capture_source->size.y_type == VVEC2I_TYPE_SCALAR && self->capture_source->size.y != 100);
 }
 
-static bool video_source_is_camera(const gsr_video_source *self) {
-    return self->capture_source->type == GSR_CAPTURE_SOURCE_TYPE_V4L2;
-}
-
 /* The video size is the area that all capture sources cover */
-static vec2i video_sources_get_total_size(const gsr_video_sources *self, bool include_cameras) {
+static vec2i video_sources_get_total_size(const gsr_video_sources *self) {
     vec2i start_pos = {99999, 99999};
     vec2i end_pos = {-99999, -99999};
     for(size_t i = 0; i < self->num_items; ++i) {
         const gsr_video_source *video_source = &self->items[i];
-        if(video_source_size_is_relative_to_video_size(video_source) || (!include_cameras && video_source_is_camera(video_source)))
+        if(video_source_size_is_relative_to_video_size(video_source))
             continue;
 
         const vec2i video_source_start_pos = {
@@ -513,9 +414,6 @@ static vec2i video_sources_get_total_size(const gsr_video_sources *self, bool in
         start_pos = (vec2i){0, 0};
         end_pos = (vec2i){0, 0};
         for(size_t i = 0; i < self->num_items; ++i) {
-            if(!include_cameras && video_source_is_camera(&self->items[i]))
-                continue;
-
             const vec2i capture_size = self->items[i].metadata.video_size;
             if(capture_size.x > end_pos.x)
                 end_pos.x = capture_size.x;
@@ -531,24 +429,6 @@ static vec2i video_sources_get_total_size(const gsr_video_sources *self, bool in
         video_size.y = 0;
 
     return video_size;
-}
-
-static vec2i video_source_get_expected_recording_size(const gsr_video_source *self, vec2i video_size, vec2i output_resolution) {
-    const vvec2i size = self->capture_source->size;
-    if(size.x == 0 || size.y == 0)
-        return output_resolution;
-
-    const vec2i relative_to = video_size.x > 0 && video_size.y > 0 ? video_size : output_resolution;
-    vec2i recording_size = { size.x, size.y };
-    if(size.x_type == VVEC2I_TYPE_SCALAR)
-        recording_size.x = relative_to.x * ((double)size.x / 100.0);
-    if(size.y_type == VVEC2I_TYPE_SCALAR)
-        recording_size.y = relative_to.y * ((double)size.y / 100.0);
-
-    if(recording_size.x <= 0 || recording_size.y <= 0)
-        return (vec2i){0, 0};
-
-    return recording_size;
 }
 
 static int video_source_start(gsr_video_source *self) {
@@ -593,9 +473,6 @@ int gsr_video_sources_create(gsr_video_sources *self, const gsr_recorder_setting
     }
 
     for(size_t i = 0; i < self->num_items; ++i) {
-        if(video_source_is_camera(&self->items[i]))
-            continue;
-
         const int start_result = video_source_start(&self->items[i]);
         if(start_result != GSR_ERROR_OK) {
             gsr_video_sources_deinit(self);
@@ -603,20 +480,7 @@ int gsr_video_sources_create(gsr_video_sources *self, const gsr_recorder_setting
         }
     }
 
-    const vec2i video_size_without_cameras = video_sources_get_total_size(self, false);
-    for(size_t i = 0; i < self->num_items; ++i) {
-        if(!video_source_is_camera(&self->items[i]))
-            continue;
-
-        self->items[i].metadata.recording_size = video_source_get_expected_recording_size(&self->items[i], video_size_without_cameras, settings->output_resolution);
-        const int start_result = video_source_start(&self->items[i]);
-        if(start_result != GSR_ERROR_OK) {
-            gsr_video_sources_deinit(self);
-            return start_result;
-        }
-    }
-
-    *video_size = video_sources_get_total_size(self, true);
+    *video_size = video_sources_get_total_size(self);
 
     for(size_t i = 0; i < self->num_items; ++i) {
         self->items[i].metadata.video_size = *video_size;

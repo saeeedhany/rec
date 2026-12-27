@@ -200,14 +200,14 @@ static double args_get_double_by_key(Arg *args, int num_args, const char *key, d
 static void usage(void) {
     const bool inside_flatpak = getenv("FLATPAK_ID") != NULL;
     const char *program_name = inside_flatpak ? "flatpak run --command=gpu-screen-recorder com.dec05eba.gpu_screen_recorder" : "gpu-screen-recorder";
-    printf("usage: %s [-w <window_id|monitor|focused|portal|region|v4l2_device_path>] [-c <container_format>] [-s WxH] [-region WxH+X+Y] [-f <fps>] [-a <audio_input>] "
+    printf("usage: %s [-w <window_id|monitor|focused|region>] [-c <container_format>] [-s WxH] [-region WxH+X+Y] [-f <fps>] [-a <audio_input>] "
            "[-q <quality>] [-r <replay_buffer_size_sec>] [-replay-storage ram|disk] [-restart-replay-on-save yes|no] "
            "[-k h264|hevc|av1|vp8|vp9|hevc_hdr|av1_hdr|hevc_10bit|av1_10bit] [-ac aac|opus|flac|mp3] [-ab <bitrate>] [-fm cfr|vfr|content] "
            "[-bm auto|qp|vbr|cbr] [-cr limited|full] [-pixfmt yuv420|yuv444] [-tune performance|quality] [-df yes|no] [-sc <script_path>] [-p <plugin_path>] "
-           "[-cursor yes|no] [-popups yes|no] [-mic yes|no] [-keyint <value>] [-restore-portal-session yes|no] [-portal-session-token-filepath filepath] [-encoder gpu|cpu] "
+           "[-cursor yes|no] [-popups yes|no] [-mic yes|no] [-keyint <value>] [-encoder gpu|cpu] "
            "[-fallback-cpu-encoding yes|no] [-o <output_file>] [-ro <output_directory>] [-ffmpeg-opts <options>] [-ffmpeg-video-opts <options>] [-ffmpeg-audio-opts <options>] "
-           " [-auth <token>] [--list-capture-options [card_path]] "
-           "[--list-monitors] [--list-audio-devices] [--list-application-audio] [--list-v4l2-devices] [-write-first-frame-ts yes|no] [-low-power yes|no] "
+           " [--list-capture-options [card_path]] "
+           "[--list-monitors] [--list-audio-devices] [--list-application-audio] [-write-first-frame-ts yes|no] [-low-power yes|no] "
            "[-ipc <socket_path>] [-v yes|no] [-gl-debug yes|no] [-exclude-metadata yes|no] [--version] [-h|--help]\n", program_name);
 
     printf("\n");
@@ -218,25 +218,6 @@ static void usage(void) {
         printf("  Run \"man gpu-screen-recorder.1\" to open the man page for GPU Screen Recorder to see an explanation for each option and examples.\n");
 
     fflush(stdout);
-}
-
-// TODO: Does this match all livestreaming cases?
-static bool is_livestream_path(const char *str) {
-    const int len = strlen(str);
-    if((len >= 7 && memcmp(str, "http://", 7) == 0) || (len >= 8 && memcmp(str, "https://", 8) == 0))
-        return true;
-    else if((len >= 7 && memcmp(str, "rtmp://", 7) == 0) || (len >= 8 && memcmp(str, "rtmps://", 8) == 0))
-        return true;
-    else if((len >= 7 && memcmp(str, "rtsp://", 7) == 0))
-        return true;
-    else if((len >= 6 && memcmp(str, "srt://", 6) == 0))
-        return true;
-    else if((len >= 6 && memcmp(str, "tcp://", 6) == 0))
-        return true;
-    else if((len >= 6 && memcmp(str, "udp://", 6) == 0))
-        return true;
-    else
-        return false;
 }
 
 static bool file_is_pipe_or_char_device(const char *filepath) {
@@ -289,7 +270,6 @@ static bool args_parser_set_values(args_parser *self) {
     self->settings.record_popups = args_get_boolean_by_key(self->args, NUM_ARGS, "-popups", true);
     self->settings.microphone = args_get_boolean_by_key(self->args, NUM_ARGS, "-mic", true);
     self->settings.date_folders = args_get_boolean_by_key(self->args, NUM_ARGS, "-df", false);
-    self->settings.restore_portal_session = args_get_boolean_by_key(self->args, NUM_ARGS, "-restore-portal-session", false);
     self->settings.restart_replay_on_save = args_get_boolean_by_key(self->args, NUM_ARGS, "-restart-replay-on-save", false);
     const bool overclock = args_get_boolean_by_key(self->args, NUM_ARGS, "-oc", false);
     self->settings.fallback_cpu_encoding = args_get_boolean_by_key(self->args, NUM_ARGS, "-fallback-cpu-encoding", false);
@@ -309,15 +289,6 @@ static bool args_parser_set_values(args_parser *self) {
     if(self->settings.audio_codec == GSR_AUDIO_CODEC_FLAC) {
         gsr_log(GSR_LOG_LEVEL_WARNING, "flac audio codec is temporary disabled, using opus audio codec instead");
         self->settings.audio_codec = GSR_AUDIO_CODEC_OPUS;
-    }
-
-    self->settings.portal_session_token_filepath = args_get_value_by_key(self->args, NUM_ARGS, "-portal-session-token-filepath");
-    if(self->settings.portal_session_token_filepath) {
-        int len = strlen(self->settings.portal_session_token_filepath);
-        if(len > 0 && self->settings.portal_session_token_filepath[len - 1] == '/') {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "-portal-session-token-filepath should be a path to a file but it ends with a /: %s", self->settings.portal_session_token_filepath);
-            return false;
-        }
     }
 
     self->settings.recording_saved_script = args_get_value_by_key(self->args, NUM_ARGS, "-sc");
@@ -423,39 +394,35 @@ static bool args_parser_set_values(args_parser *self) {
         self->settings.container_format = "matroska";
 
     self->settings.is_replaying = self->settings.replay_buffer_size_secs != -1;
-    self->settings.is_livestream = false;
     self->settings.filename = args_get_value_by_key(self->args, NUM_ARGS, "-o");
     if(self->settings.filename) {
-        self->settings.is_livestream = is_livestream_path(self->settings.filename);
-        if(self->settings.is_livestream) {
-            if(self->settings.is_replaying) {
-                gsr_log(GSR_LOG_LEVEL_ERROR, "replay mode is not applicable to live streaming");
-                return false;
+        if(strstr(self->settings.filename, "://")) {
+            gsr_log(GSR_LOG_LEVEL_ERROR, "live streaming is not supported, option -o has to be a file or directory");
+            return false;
+        }
+
+        if(!self->settings.is_replaying) {
+            char directory_buf[PATH_MAX];
+            snprintf(directory_buf, sizeof(directory_buf), "%s", self->settings.filename);
+            char *directory = dirname(directory_buf);
+            if(strcmp(directory, ".") != 0 && strcmp(directory, "/") != 0) {
+                if(create_directory_recursive(directory) != 0) {
+                    gsr_log(GSR_LOG_LEVEL_ERROR, "failed to create directory for output file: %s", self->settings.filename);
+                    return false;
+                }
             }
         } else {
-            if(!self->settings.is_replaying) {
-                char directory_buf[PATH_MAX];
-                snprintf(directory_buf, sizeof(directory_buf), "%s", self->settings.filename);
-                char *directory = dirname(directory_buf);
-                if(strcmp(directory, ".") != 0 && strcmp(directory, "/") != 0) {
-                    if(create_directory_recursive(directory) != 0) {
-                        gsr_log(GSR_LOG_LEVEL_ERROR, "failed to create directory for output file: %s", self->settings.filename);
-                        return false;
-                    }
-                }
-            } else {
-                if(!self->settings.container_format) {
-                    gsr_log(GSR_LOG_LEVEL_ERROR, "option -c is required when using option -r");
-                    usage();
-                    return false;
-                }
+            if(!self->settings.container_format) {
+                gsr_log(GSR_LOG_LEVEL_ERROR, "option -c is required when using option -r");
+                usage();
+                return false;
+            }
 
-                struct stat buf;
-                if(stat(self->settings.filename, &buf) != -1 && !S_ISDIR(buf.st_mode)) {
-                    gsr_log(GSR_LOG_LEVEL_ERROR, "File \"%s\" exists but it's not a directory", self->settings.filename);
-                    usage();
-                    return false;
-                }
+            struct stat buf;
+            if(stat(self->settings.filename, &buf) != -1 && !S_ISDIR(buf.st_mode)) {
+                gsr_log(GSR_LOG_LEVEL_ERROR, "File \"%s\" exists but it's not a directory", self->settings.filename);
+                usage();
+                return false;
             }
         }
     } else {
@@ -475,28 +442,17 @@ static bool args_parser_set_values(args_parser *self) {
     }
 
     self->settings.is_output_piped = file_is_pipe_or_char_device(self->settings.filename);
-    self->settings.low_latency_recording = self->settings.is_livestream || self->settings.is_output_piped;
-    if(self->settings.write_first_frame_ts && (self->settings.is_livestream || self->settings.is_output_piped)) {
-        gsr_log(GSR_LOG_LEVEL_WARNING, "-write-first-frame-ts is ignored for livestreaming or when output is piped");
+    self->settings.low_latency_recording = self->settings.is_output_piped;
+    if(self->settings.write_first_frame_ts && self->settings.is_output_piped) {
+        gsr_log(GSR_LOG_LEVEL_WARNING, "-write-first-frame-ts is ignored when output is piped");
         self->settings.write_first_frame_ts = false;
     }
 
     self->settings.replay_recording_directory = args_get_value_by_key(self->args, NUM_ARGS, "-ro");
 
-    if(self->settings.is_livestream && self->settings.recording_saved_script) {
-        gsr_log(GSR_LOG_LEVEL_WARNING, "live stream detected, -sc script is ignored");
-        self->settings.recording_saved_script = NULL;
-    }
-
     self->settings.ffmpeg_opts = args_get_value_by_key(self->args, NUM_ARGS, "-ffmpeg-opts");
     self->settings.ffmpeg_video_opts = args_get_value_by_key(self->args, NUM_ARGS, "-ffmpeg-video-opts");
     self->settings.ffmpeg_audio_opts = args_get_value_by_key(self->args, NUM_ARGS, "-ffmpeg-audio-opts");
-
-    self->settings.auth = args_get_value_by_key(self->args, NUM_ARGS, "-auth");
-
-    // The environment variable allows passing the token without making it visible in the process list
-    if(!self->settings.auth)
-        self->settings.auth = getenv("GSR_AUTH");
 
     if(!self->settings.capture_source && !args_parser_validate_audio_only(self))
         return false;
@@ -530,11 +486,6 @@ args_parse_result args_parser_parse(args_parser *self, int argc, char **argv, co
 
     if(argc == 2 && strcmp(argv[1], "--list-application-audio") == 0) {
         *command_exit_code = arg_handlers->list_application_audio(userdata);
-        return ARGS_PARSE_RESULT_COMMAND_HANDLED;
-    }
-
-    if(argc == 2 && strcmp(argv[1], "--list-v4l2-devices") == 0) {
-        *command_exit_code = arg_handlers->list_v4l2_devices(userdata);
         return ARGS_PARSE_RESULT_COMMAND_HANDLED;
     }
 
@@ -591,14 +542,11 @@ args_parse_result args_parser_parse(args_parser *self, int argc, char **argv, co
     self->args[arg_index++] = (Arg){ .key = "-popups",                        .optional = true,  .list = false, .type = ARG_TYPE_BOOLEAN };
     self->args[arg_index++] = (Arg){ .key = "-mic",                           .optional = true,  .list = false, .type = ARG_TYPE_BOOLEAN };
     self->args[arg_index++] = (Arg){ .key = "-keyint",                        .optional = true,  .list = false, .type = ARG_TYPE_DOUBLE, .integer_value_min = 0, .integer_value_max = 500 };
-    self->args[arg_index++] = (Arg){ .key = "-restore-portal-session",        .optional = true,  .list = false, .type = ARG_TYPE_BOOLEAN };
-    self->args[arg_index++] = (Arg){ .key = "-portal-session-token-filepath", .optional = true,  .list = false, .type = ARG_TYPE_STRING  };
     self->args[arg_index++] = (Arg){ .key = "-encoder",                       .optional = true,  .list = false, .type = ARG_TYPE_ENUM, .enum_values = video_encoder_enums, .num_enum_values = sizeof(video_encoder_enums)/sizeof(ArgEnum) };
     self->args[arg_index++] = (Arg){ .key = "-fallback-cpu-encoding",         .optional = true,  .list = false, .type = ARG_TYPE_BOOLEAN };
     self->args[arg_index++] = (Arg){ .key = "-replay-storage",                .optional = true,  .list = false, .type = ARG_TYPE_ENUM, .enum_values = replay_storage_enums, .num_enum_values = sizeof(replay_storage_enums)/sizeof(ArgEnum) };
     self->args[arg_index++] = (Arg){ .key = "-p",                             .optional = true,  .list = true,  .type = ARG_TYPE_STRING };
     self->args[arg_index++] = (Arg){ .key = "-ffmpeg-opts",                   .optional = true,  .list = false, .type = ARG_TYPE_STRING };
-    self->args[arg_index++] = (Arg){ .key = "-auth",                          .optional = true,  .list = false, .type = ARG_TYPE_STRING };
     self->args[arg_index++] = (Arg){ .key = "-ffmpeg-video-opts",             .optional = true,  .list = false, .type = ARG_TYPE_STRING };
     self->args[arg_index++] = (Arg){ .key = "-ffmpeg-audio-opts",             .optional = true,  .list = false, .type = ARG_TYPE_STRING };
     self->args[arg_index++] = (Arg){ .key = "-write-first-frame-ts",          .optional = true,  .list = false, .type = ARG_TYPE_BOOLEAN };

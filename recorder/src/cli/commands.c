@@ -2,16 +2,12 @@
 #include "../../include/recorder/windowing.h"
 #include "../../include/recorder/codec_select.h"
 #include "../../include/recorder/error.h"
-#include "../../include/capture/v4l2.h"
 #include "../../include/window/window.h"
 #include "../../include/sound.h"
 #include "../../include/utils.h"
 #include "../../include/log.h"
 #ifdef GSR_APP_AUDIO
 #include "../../include/pipewire_audio.h"
-#endif
-#ifdef GSR_PORTAL
-#include "../../include/dbus.h"
 #endif
 
 #include <stdio.h>
@@ -25,8 +21,8 @@
 #define GSR_VERSION "unknown"
 #endif
 
-static void list_system_info(bool wayland) {
-    printf("display_server|%s\n", wayland ? "wayland" : "x11");
+static void list_system_info(void) {
+    puts("display_server|x11");
     bool supports_app_audio = false;
 #ifdef GSR_APP_AUDIO
     supports_app_audio = pulseaudio_server_is_pipewire();
@@ -166,75 +162,31 @@ void run_recording_saved_script_async(const char *script_file, const char *video
 }
 
 typedef struct {
-    const gsr_window *window;
     int num_monitors;
 } capture_options_callback;
 
 static void output_monitor_info(const gsr_monitor *monitor, void *userdata) {
     capture_options_callback *options = (capture_options_callback*)userdata;
-    if(gsr_window_get_display_server(options->window) == GSR_DISPLAY_SERVER_WAYLAND) {
-        vec2i monitor_size = monitor->size;
-        gsr_monitor_rotation monitor_rotation = GSR_MONITOR_ROT_0;
-        vec2i monitor_position = {0, 0};
-        drm_monitor_get_display_server_data(options->window, monitor, &monitor_rotation, &monitor_position);
-        if(monitor_rotation == GSR_MONITOR_ROT_90 || monitor_rotation == GSR_MONITOR_ROT_270)
-            {
-            const int tmp = monitor_size.x;
-            monitor_size.x = monitor_size.y;
-            monitor_size.y = tmp;
-        }
-        printf("%.*s|%dx%d\n", monitor->name_len, monitor->name, monitor_size.x, monitor_size.y);
-    } else {
-        printf("%.*s|%dx%d\n", monitor->name_len, monitor->name, monitor->size.x, monitor->size.y);
-    }
+    printf("%.*s|%dx%d\n", monitor->name_len, monitor->name, monitor->size.x, monitor->size.y);
     ++options->num_monitors;
-}
-
-static void camera_query_callback(const char *path, const gsr_capture_v4l2_supported_setup *setup, void *userdata) {
-    (void)userdata;
-    printf("%s|%ux%u@%uhz|%s\n", path, setup->resolution.width, setup->resolution.height, gsr_capture_v4l2_framerate_to_number(setup->framerate), gsr_capture_v4l2_pixfmt_to_string(setup->pixfmt));
 }
 
 static int list_monitors(const gsr_window *window) {
     capture_options_callback options;
-    options.window = window;
     options.num_monitors = 0;
 
-    const bool is_x11 = gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_X11;
-    const gsr_connection_type connection_type = is_x11 ? GSR_CONNECTION_X11 : GSR_CONNECTION_DRM;
-    for_each_active_monitor_output(window, NULL, connection_type, output_monitor_info, &options);
+    for_each_active_monitor_output(window, output_monitor_info, &options);
 
     return options.num_monitors;
 }
 
 static void list_supported_capture_options(const gsr_window *window) {
-    const bool wayland = gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_WAYLAND;
-    if(!wayland) {
-        puts("window");
-        puts("focused");
-    }
+    puts("window");
+    puts("focused");
 
     const int num_monitors = list_monitors(window);
     if(num_monitors > 0)
         puts("region");
-
-    gsr_capture_v4l2_list_devices(camera_query_callback, NULL);
-
-#ifdef GSR_PORTAL
-    // Desktop portal capture on x11 doesn't seem to be hardware accelerated
-    if(!wayland)
-        return;
-
-    gsr_dbus dbus;
-    if(!gsr_dbus_init(&dbus, NULL))
-        return;
-
-    char *session_handle = NULL;
-    if(gsr_dbus_screencast_create_session(&dbus, &session_handle) == 0)
-        puts("portal");
-
-    gsr_dbus_deinit(&dbus);
-#endif
 }
 
 int version_command(void *userdata) {
@@ -256,12 +208,10 @@ int info_command(void *userdata) {
         return 22;
     }
 
-    const bool wayland = gsr_windowing_is_wayland(&windowing);
-
     av_log_set_level(AV_LOG_FATAL);
 
     puts("section=system_info");
-    list_system_info(wayland);
+    list_system_info();
     if(windowing.egl.gpu_info.is_steam_deck)
         puts("is_steam_deck|yes");
     else
@@ -277,12 +227,8 @@ int info_command(void *userdata) {
     puts("mp4");
     puts("mkv");
     puts("webm");
-    puts("flv");
     puts("mov");
     puts("ts");
-    puts("m3u8");
-    if(av_guess_format("whip", NULL, NULL)) // Whip is only available in ffmpeg 8.0 and later
-        puts("whip");
     puts("section=capture_options");
     list_supported_capture_options(windowing.window);
 
@@ -328,14 +274,6 @@ int list_application_audio_command(void *userdata) {
         }
     }
 #endif
-
-    fflush(stdout);
-    return 0;
-}
-
-int list_v4l2_devices(void *userdata) {
-    (void)userdata;
-    gsr_capture_v4l2_list_devices(camera_query_callback, NULL);
 
     fflush(stdout);
     return 0;

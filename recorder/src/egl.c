@@ -259,7 +259,6 @@ static GLXFBConfig glx_fb_config_choose(gsr_egl *self, Display *display) {
 
 static bool gsr_egl_switch_to_glx_context(gsr_egl *self) {
     // TODO: Cleanup
-    assert(gsr_window_get_display_server(self->window) == GSR_DISPLAY_SERVER_X11);
     Display *display = gsr_window_get_display(self->window);
     const Window window = (Window)gsr_window_get_window(self->window);
 
@@ -515,7 +514,6 @@ static void set_vertical_sync_enabled(gsr_egl *egl, int enabled) {
     int result = 0;
 
     if(egl->glXSwapIntervalEXT) {
-        assert(gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_X11);
         Display *display = gsr_window_get_display(egl->window);
         const Window window = (Window)gsr_window_get_window(egl->window);
         egl->glXSwapIntervalEXT(display, window, enabled ? 1 : 0);
@@ -583,8 +581,7 @@ bool gsr_egl_load(gsr_egl *self, gsr_window *window, bool is_monitor_capture, bo
 
     self->eglBindAPI(EGL_OPENGL_ES_API);
 
-    if(gsr_window_get_display_server(self->window) == GSR_DISPLAY_SERVER_X11)
-        self->x11_primary_provider_is_nvidia = x11_primary_provider_is_nvidia(gsr_window_get_display(self->window));
+    self->x11_primary_provider_is_nvidia = x11_primary_provider_is_nvidia(gsr_window_get_display(self->window));
 
     /* Nvfbc captures every monitor from the x server framebuffer, so it requires the gpu that the x server runs on */
     const bool use_monitor_gpu = card_path && card_path[0] != '\0' && !self->x11_primary_provider_is_nvidia;
@@ -657,7 +654,6 @@ void gsr_egl_unload(gsr_egl *self) {
     }
 
     if(self->glx_context) {
-        assert(gsr_window_get_display_server(self->window) == GSR_DISPLAY_SERVER_X11);
         Display *display = gsr_window_get_display(self->window);
         self->glXMakeContextCurrent(display, None, None, NULL);
         self->glXDestroyContext(display, self->glx_context);

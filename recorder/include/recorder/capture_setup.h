@@ -5,7 +5,6 @@
 #include <stddef.h>
 #include "../egl.h"
 #include "../cursor.h"
-#include "../kde_night_light.h"
 #include "../capture/capture.h"
 #include "../../kms/client/kms_client.h"
 #include "capture_source.h"
@@ -17,8 +16,6 @@ typedef struct {
     gsr_kms_client kms_client;
     bool kms_client_initialized;
     gsr_kms_response kms_response;
-    gsr_kde_night_light *kde_night_light;
-    bool kde_night_light_initialized;
     gsr_cursor x11_cursor;
     Display *x11_cursor_display;
 } gsr_capture_deps;

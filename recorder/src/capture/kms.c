@@ -1,9 +1,7 @@
 #include "../../include/capture/kms.h"
-#include "../../include/kms_damage.h"
 #include "../../include/log.h"
 #include "../../include/utils.h"
 #include "../../include/color_conversion.h"
-#include "../../include/kde_night_light.h"
 #include "../../include/window/window.h"
 
 #include <stdlib.h>
@@ -59,13 +57,8 @@ typedef struct {
     bool crtc_color_ops_active;
     bool degamma_lut_active;
 
-    bool night_light_message_shown;
     bool hdr_luminance_message_shown;
     float hdr_video_max_luminance;
-
-    bool is_x11;
-
-    gsr_kms_damage damage;
 
     vec2i prev_target_pos;
     vec2i prev_plane_size;
@@ -98,12 +91,6 @@ static void gsr_capture_kms_stop(gsr_capture_kms *self) {
         close(self->drm_card_fd);
         self->drm_card_fd = -1;
     }
-
-    gsr_kms_damage_deinit(&self->damage);
-}
-
-static int max_int(int a, int b) {
-    return a > b ? a : b;
 }
 
 static void gsr_capture_kms_create_input_texture_ids(gsr_capture_kms *self) {
@@ -143,9 +130,8 @@ static vec2i rotate_capture_size_if_rotated(gsr_capture_kms *self, vec2i capture
 static bool gsr_capture_kms_update_monitor(gsr_capture_kms *self) {
     self->connector_id = 0;
 
-    const gsr_connection_type connection_type = self->is_x11 ? GSR_CONNECTION_X11 : GSR_CONNECTION_DRM;
     gsr_monitor monitor;
-    if(!get_monitor_by_name(self->params.egl->window, self->params.kms_card_path, connection_type, self->params.display_to_capture, &monitor))
+    if(!get_monitor_by_name(self->params.egl->window, self->params.display_to_capture, &monitor))
         return false;
 
     self->connector_id = monitor.connector_id;
@@ -157,10 +143,7 @@ static bool gsr_capture_kms_update_monitor(gsr_capture_kms *self) {
 
     self->capture_pos = monitor.pos;
     /* Monitor size is already rotated on x11 when the monitor is rotated, no need to apply it ourselves */
-    if(self->is_x11)
-        self->capture_size = monitor.size;
-    else
-        self->capture_size = rotate_capture_size_if_rotated(self, monitor.size, self->display_server_monitor_rotation);
+    self->capture_size = monitor.size;
     self->monitor_size = self->capture_size;
     return true;
 }
@@ -177,7 +160,6 @@ static int gsr_capture_kms_start(gsr_capture *cap, gsr_capture_metadata *capture
         gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_capture_kms_start: failed to open %s, error: %s", self->params.kms_card_path, strerror(errno));
     }
 
-    self->is_x11 = gsr_window_get_display_server(self->params.egl->window) == GSR_DISPLAY_SERVER_X11;
     if(!gsr_capture_kms_update_monitor(self)) {
         gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_capture_kms_start: failed to find monitor by name \"%s\"", self->params.display_to_capture);
         gsr_capture_kms_stop(self);
@@ -194,9 +176,6 @@ static int gsr_capture_kms_start(gsr_capture *cap, gsr_capture_metadata *capture
     } else {
         capture_metadata->video_size = capture_size;
     }
-
-    if(self->params.track_damage)
-        gsr_kms_damage_init(&self->damage, self->params.kms_card_path, self->connector_id, self->params.record_cursor);
 
     self->last_time_monitor_check = clock_get_monotonic_seconds();
     return 0;
@@ -250,7 +229,7 @@ static bool drm_connector_is_hdr(const gsr_kms_response_item *drm_fd) {
 /* On x11 the x server shows the sdr desktop on an hdr monitor by converting it to hdr with the crtc degamma lut, ctm and gamma lut.
    The plane then contains sdr content even though the monitor is in hdr mode */
 static bool gsr_capture_kms_plane_is_hdr(const gsr_capture_kms *self, const gsr_kms_response_item *drm_fd) {
-    return drm_connector_is_hdr(drm_fd) && !(self->is_x11 && self->degamma_lut_active);
+    return drm_connector_is_hdr(drm_fd) && !self->degamma_lut_active;
 }
 
 static void gsr_capture_kms_resolve_crtc_color_properties(gsr_capture_kms *self) {
@@ -357,8 +336,7 @@ static void gsr_capture_kms_update_crtc_color_ops(gsr_capture_kms *self, gsr_col
 }
 
 static void gsr_capture_kms_get_monitor_hdr_info(gsr_capture_kms *self, const gsr_kms_response_item *drm_fd, gsr_monitor_hdr_info *monitor_hdr_info) {
-    if(!gsr_window_get_monitor_hdr_info(self->params.egl->window, self->params.display_to_capture, monitor_hdr_info))
-        memset(monitor_hdr_info, 0, sizeof(*monitor_hdr_info));
+    memset(monitor_hdr_info, 0, sizeof(*monitor_hdr_info));
 
     /* The hdr metadata of the sdr desktop on x11 describes the sdr desktop and not the content that the monitor can show */
     if(monitor_hdr_info->max_peak_luminance <= 0.0f && gsr_capture_kms_plane_is_hdr(self, drm_fd))
@@ -374,17 +352,6 @@ static void gsr_capture_kms_get_monitor_hdr_info(gsr_capture_kms *self, const gs
         monitor_hdr_info->sdr_white_luminance = monitor_hdr_info->max_peak_luminance;
 }
 
-static void mat3_multiply(const float a[9], const float b[9], float result[9]) {
-    for(int row = 0; row < 3; ++row) {
-        for(int column = 0; column < 3; ++column) {
-            result[row*3 + column] =
-                a[row*3 + 0] * b[0*3 + column] +
-                a[row*3 + 1] * b[1*3 + column] +
-                a[row*3 + 2] * b[2*3 + column];
-        }
-    }
-}
-
 static void gsr_capture_kms_update_hdr_color_transforms(gsr_capture_kms *self, gsr_color_conversion *color_conversion, const gsr_kms_response_item *drm_fd) {
     const bool plane_is_hdr = gsr_capture_kms_plane_is_hdr(self, drm_fd);
 
@@ -393,21 +360,7 @@ static void gsr_capture_kms_update_hdr_color_transforms(gsr_capture_kms *self, g
     const float sdr_white_luminance = monitor_hdr_info.sdr_white_luminance;
     const float hdr_peak_luminance = monitor_hdr_info.max_peak_luminance;
 
-    /* For hdr the night light luminance dimming is normalized away by the reference luminance from the compositor, which the compositor
-       dims by the same amount. The hdr image is encoded in the color volume of the monitor reported by the compositor rather than sRGB */
-    const gsr_night_light_compensation night_light_compensation = plane_is_hdr ? GSR_NIGHT_LIGHT_COMPENSATION_TINT_KEEP_LUMINANCE : GSR_NIGHT_LIGHT_COMPENSATION_TINT;
-    const gsr_color_chromaticities *night_light_container_primaries = plane_is_hdr && monitor_hdr_info.primaries_valid ? &monitor_hdr_info.primaries : NULL;
-
-    float night_light_matrix[9];
-    const bool night_light = self->params.kde_night_light && gsr_kde_night_light_get_inverse_matrix(self->params.kde_night_light, night_light_compensation, night_light_container_primaries, night_light_matrix);
-    if(night_light && !self->night_light_message_shown) {
-        self->night_light_message_shown = true;
-        gsr_log(GSR_LOG_LEVEL_INFO, "gsr_capture_kms_update_hdr_color_transforms: night light is active, removing the night light tint from the capture");
-    }
-
-    /* The compositor applies the night light tint at scanout with the crtc gamma lut when it offloads its color transforms to the crtc
-       ("prefer efficiency" color accuracy on kde plasma), so the gamma lut is applied to the captured image to get the same image that the monitor displays */
-    gsr_color_conversion_enable_gamma_lut(color_conversion, (plane_is_hdr || night_light) && self->gamma_lut_uploaded_blob_id != 0);
+    gsr_color_conversion_enable_gamma_lut(color_conversion, plane_is_hdr && self->gamma_lut_uploaded_blob_id != 0);
 
     /* Hdr passthrough: the compositor composites sdr white at the monitors sdr white luminance while the video should have
        sdr white at the reference luminance (203 nits), so the luminance of the video is scaled to match that */
@@ -441,26 +394,17 @@ static void gsr_capture_kms_update_hdr_color_transforms(gsr_capture_kms *self, g
             0.016391f, 0.088013f, 0.895595f
         };
         float color_matrix[9];
-        if(night_light) {
-            mat3_multiply(BT709_TO_BT2020, night_light_matrix, color_matrix);
-        } else {
-            memcpy(color_matrix, BT709_TO_BT2020, sizeof(color_matrix));
-        }
+        memcpy(color_matrix, BT709_TO_BT2020, sizeof(color_matrix));
         for(int i = 0; i < 9; ++i) {
             color_matrix[i] *= SDR_WHITE_LUMINANCE_REFERENCE / 10000.0f;
         }
         gsr_color_conversion_set_color_matrix(color_conversion, color_matrix, GSR_COLOR_MATRIX_TRANSFER_GAMMA22_TO_PQ);
-    } else if(night_light || luminance_scale != 1.0f) {
+    } else if(luminance_scale != 1.0f) {
         float color_matrix[9] = {
             luminance_scale, 0.0f, 0.0f,
             0.0f, luminance_scale, 0.0f,
             0.0f, 0.0f, luminance_scale
         };
-        if(night_light) {
-            for(int i = 0; i < 9; ++i) {
-                color_matrix[i] = night_light_matrix[i] * luminance_scale;
-            }
-        }
         gsr_color_conversion_set_color_matrix(color_conversion, color_matrix, plane_is_hdr ? GSR_COLOR_MATRIX_TRANSFER_PQ : GSR_COLOR_MATRIX_TRANSFER_GAMMA22);
     } else {
         gsr_color_conversion_set_color_matrix(color_conversion, NULL, GSR_COLOR_MATRIX_TRANSFER_PQ);
@@ -587,9 +531,9 @@ static gsr_kms_response_item* find_monitor_drm(gsr_capture_kms *self, bool *capt
     *capture_is_combined_plane = false;
     gsr_kms_response_item *drm_fd = find_drm_by_crtc_id(self->params.kms_response, self->crtc_id, KMS_PLANE_TYPE_PRIMARY);
 
-    /* Will never happen on wayland unless the target monitor has been disconnected. A regular xorg server scans out all monitors
+    /* A regular xorg server scans out all monitors
        from one framebuffer, but an xorg server with a framebuffer per monitor doesn't and the largest plane is then another monitor */
-    if(!drm_fd && self->is_x11) {
+    if(!drm_fd) {
         gsr_kms_response_item *largest_drm = find_largest_drm(self->params.kms_response);
         if(largest_drm && (int)largest_drm->width >= self->capture_pos.x + self->monitor_size.x && (int)largest_drm->height >= self->capture_pos.y + self->monitor_size.y) {
             drm_fd = largest_drm;
@@ -611,89 +555,6 @@ static int remainder_int(int a, int b) {
 
 static gsr_monitor_rotation sub_rotations(gsr_monitor_rotation rot1, gsr_monitor_rotation rot2) {
     return remainder_int(rot1 - rot2, 4);
-}
-
-static void render_drm_cursor(gsr_capture_kms *self, gsr_color_conversion *color_conversion, gsr_capture_metadata *capture_metadata, const gsr_kms_response_item *cursor_drm_fd, vec2i target_pos, vec2i output_size, vec2i framebuffer_size) {
-    const vec2d scale = {
-        self->capture_size.x == 0 ? 0 : (double)output_size.x / (double)self->capture_size.x,
-        self->capture_size.y == 0 ? 0 : (double)output_size.y / (double)self->capture_size.y
-    };
-
-    const bool cursor_texture_id_is_external = self->params.egl->gpu_info.vendor == GSR_GPU_VENDOR_NVIDIA;
-    const vec2i cursor_size = {cursor_drm_fd->width, cursor_drm_fd->height};
-
-    const gsr_monitor_rotation cursor_plane_rotation = kms_rotation_to_gsr_monitor_rotation(cursor_drm_fd->rotation);
-    const gsr_monitor_rotation rotation = sub_rotations(self->display_server_monitor_rotation, cursor_plane_rotation);
-
-    vec2i cursor_pos = {cursor_drm_fd->dst_x, cursor_drm_fd->dst_y};
-    switch(rotation) {
-        case GSR_MONITOR_ROT_0:
-            break;
-        case GSR_MONITOR_ROT_90:
-            cursor_pos = swap_vec2i(cursor_pos);
-            cursor_pos.x = framebuffer_size.x - cursor_pos.x;
-            // TODO: Remove this horrible hack
-            cursor_pos.x -= cursor_size.x;
-            break;
-        case GSR_MONITOR_ROT_180:
-            cursor_pos.x = framebuffer_size.x - cursor_pos.x;
-            cursor_pos.y = framebuffer_size.y - cursor_pos.y;
-            // TODO: Remove this horrible hack
-            cursor_pos.x -= cursor_size.x;
-            cursor_pos.y -= cursor_size.y;
-            break;
-        case GSR_MONITOR_ROT_270:
-            cursor_pos = swap_vec2i(cursor_pos);
-            cursor_pos.y = framebuffer_size.y - cursor_pos.y;
-            // TODO: Remove this horrible hack
-            cursor_pos.y -= cursor_size.y;
-            break;
-    }
-
-    cursor_pos.x -= self->params.region_position.x;
-    cursor_pos.y -= self->params.region_position.y;
-
-    cursor_pos.x *= scale.x;
-    cursor_pos.y *= scale.y;
-
-    cursor_pos.x += target_pos.x;
-    cursor_pos.y += target_pos.y;
-
-    int fds[GSR_KMS_MAX_DMA_BUFS];
-    uint32_t offsets[GSR_KMS_MAX_DMA_BUFS];
-    uint32_t pitches[GSR_KMS_MAX_DMA_BUFS];
-    uint64_t modifiers[GSR_KMS_MAX_DMA_BUFS];
-
-    for(int i = 0; i < cursor_drm_fd->num_dma_bufs; ++i) {
-        fds[i] = cursor_drm_fd->dma_buf[i].fd;
-        offsets[i] = cursor_drm_fd->dma_buf[i].offset;
-        pitches[i] = cursor_drm_fd->dma_buf[i].pitch;
-        modifiers[i] = cursor_drm_fd->modifier;
-    }
-
-    intptr_t img_attr_cursor[44];
-    setup_dma_buf_attrs(img_attr_cursor, cursor_drm_fd->pixel_format, cursor_drm_fd->width, cursor_drm_fd->height,
-        fds, offsets, pitches, modifiers, cursor_drm_fd->num_dma_bufs, true);
-
-    EGLImage cursor_image = self->params.egl->eglCreateImage(self->params.egl->egl_display, 0, EGL_LINUX_DMA_BUF_EXT, NULL, img_attr_cursor);
-    const int target = cursor_texture_id_is_external ? GL_TEXTURE_EXTERNAL_OES : GL_TEXTURE_2D;
-    self->params.egl->glBindTexture(target, self->cursor_texture_id);
-    self->params.egl->glEGLImageTargetTexture2DOES(target, cursor_image);
-    self->params.egl->glBindTexture(target, 0);
-
-    if(cursor_image)
-        self->params.egl->eglDestroyImage(self->params.egl->egl_display, cursor_image);
-
-    gsr_capture_kms_update_hdr_color_transforms(self, color_conversion, cursor_drm_fd);
-
-    gsr_color_conversion_begin_clip(color_conversion, target_pos, output_size);
-
-    gsr_color_conversion_draw(color_conversion, self->cursor_texture_id,
-        cursor_pos, (vec2i){cursor_size.x * scale.x, cursor_size.y * scale.y},
-        (vec2i){0, 0}, cursor_size, cursor_size,
-        gsr_monitor_rotation_to_rotation(rotation), capture_metadata->flip, GSR_SOURCE_COLOR_RGB, cursor_texture_id_is_external);
-
-    gsr_color_conversion_end_clip(color_conversion);
 }
 
 static void render_x11_cursor(gsr_capture_kms *self, gsr_color_conversion *color_conversion, gsr_capture_metadata *capture_metadata, vec2i capture_pos, vec2i target_pos, vec2i output_size) {
@@ -752,8 +613,6 @@ static void gsr_capture_kms_pre_capture(gsr_capture *cap, gsr_capture_metadata *
     }
 
     gsr_capture_kms_update_monitor_periodically(self);
-    if(self->params.track_damage)
-        gsr_kms_damage_set_connector_id(&self->damage, self->connector_id);
 
     self->crtc_id = drm_connector_get_crtc_id(self->drm_card_fd, self->connector_id);
 
@@ -764,7 +623,7 @@ static void gsr_capture_kms_pre_capture(gsr_capture *cap, gsr_capture_metadata *
         return;
     }
 
-    if(self->params.kde_night_light || drm_connector_is_hdr(self->drm_fd))
+    if(drm_connector_is_hdr(self->drm_fd))
         gsr_capture_kms_update_crtc_color_ops(self, color_conversion);
 
     if(self->params.hdr) {
@@ -920,16 +779,10 @@ static int gsr_capture_kms_capture(gsr_capture *cap, gsr_capture_metadata *captu
         // the cursor plane is not available when the cursor is on the monitor controlled by the nvidia device.
         // TODO: This doesn't work properly with software cursor on x11 since it will draw the x11 cursor on top of the cursor already in the framebuffer.
         // Detect if software cursor is used on x11 somehow.
-        if(self->is_x11) {
-            vec2i cursor_monitor_offset = self->capture_pos;
-            cursor_monitor_offset.x += self->params.region_position.x;
-            cursor_monitor_offset.y += self->params.region_position.y;
-            render_x11_cursor(self, color_conversion, capture_metadata, cursor_monitor_offset, self->target_pos, self->output_size);
-        } else {
-            const gsr_kms_response_item *cursor_drm_fd = find_drm_by_crtc_id(self->params.kms_response, self->crtc_id, KMS_PLANE_TYPE_CURSOR);
-            if(cursor_drm_fd)
-                render_drm_cursor(self, color_conversion, capture_metadata, cursor_drm_fd, self->target_pos, self->output_size, framebuffer_size);
-        }
+        vec2i cursor_monitor_offset = self->capture_pos;
+        cursor_monitor_offset.x += self->params.region_position.x;
+        cursor_monitor_offset.y += self->params.region_position.y;
+        render_x11_cursor(self, color_conversion, capture_metadata, cursor_monitor_offset, self->target_pos, self->output_size);
     }
 
     gsr_color_conversion_set_hdr_to_sdr_tone_mapping(color_conversion, false, 0.0f, 0.0f);
@@ -984,16 +837,6 @@ static bool gsr_capture_kms_get_frame_hdr_metadata(gsr_capture *cap, AVMastering
     return true;
 }
 
-static bool gsr_capture_kms_is_damaged(gsr_capture *cap) {
-    gsr_capture_kms *self = cap->priv;
-    return self->params.track_damage && gsr_kms_damage_is_damaged(&self->damage);
-}
-
-static void gsr_capture_kms_clear_damage(gsr_capture *cap) {
-    gsr_capture_kms *self = cap->priv;
-    gsr_kms_damage_clear(&self->damage);
-}
-
 static void gsr_capture_kms_destroy(gsr_capture *cap) {
     gsr_capture_kms *self = cap->priv;
     if(cap->priv) {
@@ -1039,8 +882,6 @@ gsr_capture* gsr_capture_kms_create(const gsr_capture_kms_params *params) {
         .capture = gsr_capture_kms_capture,
         .uses_external_image = gsr_capture_kms_uses_external_image,
         .get_frame_hdr_metadata = gsr_capture_kms_get_frame_hdr_metadata,
-        .is_damaged = gsr_capture_kms_is_damaged,
-        .clear_damage = gsr_capture_kms_clear_damage,
         .destroy = gsr_capture_kms_destroy,
         .priv = cap_kms
     };
