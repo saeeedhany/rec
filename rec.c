@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -8,6 +9,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/prctl.h>
+#include <sys/signalfd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -474,35 +476,42 @@ makedirs(const char *path)
 }
 
 static void
-makename(char *buf, size_t size)
+outputdir(char *dir, size_t size)
+{
+	const char *home = getenv("HOME");
+
+	if (!strncmp(outdir, "~/", 2) && home)
+		format(dir, size, "%s/%s", home, outdir + 2);
+	else
+		format(dir, size, "%s", outdir);
+	makedirs(dir);
+}
+
+static void
+makename(char *buf, size_t size, const char *fmt)
 {
 	char dir[PATH_MAX], stamp[256];
-	const char *home = getenv("HOME");
 	time_t now = time(NULL);
 	int i;
 
-	if (!strncmp(outdir, "~/", 2) && home)
-		format(dir, sizeof(dir), "%s/%s", home, outdir + 2);
-	else
-		format(dir, sizeof(dir), "%s", outdir);
-	makedirs(dir);
-	if (!strftime(stamp, sizeof(stamp), nameformat, localtime(&now)))
-		die("bad nameformat");
+	outputdir(dir, sizeof(dir));
+	if (!strftime(stamp, sizeof(stamp), fmt, localtime(&now)))
+		die("bad file name format: %s", fmt);
 	format(buf, size, "%s/%s.%s", dir, stamp, container);
 	for (i = 2; !access(buf, F_OK); i++)
 		format(buf, size, "%s/%s_%d.%s", dir, stamp, i, container);
 }
 
 static void
-setpaths(void)
+setpaths(const char *name)
 {
 	const char *dir = getenv("XDG_RUNTIME_DIR");
 
 	if (!dir || !*dir)
 		die("XDG_RUNTIME_DIR is not set");
-	format(lockpath, sizeof(lockpath), "%s/rec.lock", dir);
-	format(logpath, sizeof(logpath), "%s/rec.log", dir);
-	format(statepath, sizeof(statepath), "%s/rec.state", dir);
+	format(lockpath, sizeof(lockpath), "%s/%s.lock", dir, name);
+	format(logpath, sizeof(logpath), "%s/%s.log", dir, name);
+	format(statepath, sizeof(statepath), "%s/%s.state", dir, name);
 	format(lastpath, sizeof(lastpath), "%s/rec.last", dir);
 	format(micpath, sizeof(micpath), "%s/rec.mic", dir);
 }
@@ -564,7 +573,7 @@ lasterror(char *buf, size_t size)
 }
 
 static int
-choose(const char *file)
+choose(const char *title, const char *file)
 {
 	const char *argv[MAXARGS];
 	char ms[32], buf[32] = "", names[LEN(actions)][128], *end;
@@ -585,7 +594,7 @@ choose(const char *file)
 		argv[n++] = names[i];
 	}
 	argv[n++] = "--";
-	argv[n++] = "recording saved";
+	argv[n++] = title;
 	argv[n++] = file;
 	argv[n] = NULL;
 	if (pipe(fd) < 0)
@@ -609,18 +618,18 @@ choose(const char *file)
 }
 
 static void
-offer(const char *file)
+offer(const char *title, const char *file)
 {
 	int pick;
 
 	close(lockfd);
 	sigprocmask(SIG_UNBLOCK, &sigs, NULL);
 	if (!notifycmd[0] || !actions[0].label) {
-		notify("recording saved", file);
+		notify(title, file);
 		return;
 	}
-	fprintf(stderr, "rec: recording saved: %s\n", file);
-	if ((pick = choose(file)) < 0)
+	fprintf(stderr, "rec: %s: %s\n", title, file);
+	if ((pick = choose(title, file)) < 0)
 		return;
 	execl("/bin/sh", "sh", "-c", actions[pick].cmd, "rec", file, (char *)NULL);
 	die("cannot run %s", actions[pick].label);
@@ -719,18 +728,11 @@ supervise(pid_t pid, int mic)
 	return status;
 }
 
-static int
-record(const Target *t)
+static size_t
+command(const char **argv, const Target *t, int mic)
 {
-	const char *argv[MAXARGS];
-	char file[PATH_MAX], why[1024];
-	struct stat st;
-	sigset_t micsigs;
-	pid_t pid, self = getpid();
 	size_t n = 0, i;
-	int fd, status = 0, saved, mic = micon();
 
-	makename(file, sizeof(file));
 	argv[n++] = recorder;
 	argv[n++] = "-w";
 	argv[n++] = t->what;
@@ -750,41 +752,66 @@ record(const Target *t)
 	}
 	argv[n++] = "-mic";
 	argv[n++] = mic ? "yes" : "no";
-	for (i = 0; audio[i] && n < MAXARGS - 5; i++) {
+	for (i = 0; audio[i] && n < MAXARGS - 7; i++) {
 		argv[n++] = "-a";
 		argv[n++] = audio[i];
 	}
-	for (i = 0; extraargs[i] && n < MAXARGS - 3; i++)
+	for (i = 0; extraargs[i] && n < MAXARGS - 5; i++)
 		argv[n++] = extraargs[i];
-	argv[n++] = "-o";
-	argv[n++] = file;
-	argv[n] = NULL;
+	return n;
+}
+
+static pid_t
+launch(const char **argv, int out)
+{
+	sigset_t early;
+	pid_t pid, self = getpid();
+	int fd;
 
 	if ((pid = fork()) < 0)
 		die("cannot fork: %s", strerror(errno));
-	if (pid == 0) {
-		prctl(PR_SET_PDEATHSIG, SIGINT);
-		if (getppid() != self)
-			_exit(1);
-		if ((fd = open(logpath, O_WRONLY | O_CREAT | O_TRUNC, 0600)) >= 0) {
-			dup2(fd, STDOUT_FILENO);
-			dup2(fd, STDERR_FILENO);
-			close(fd);
-		}
-		sigemptyset(&micsigs);
-		sigaddset(&micsigs, MICON);
-		sigaddset(&micsigs, MICOFF);
-		sigprocmask(SIG_BLOCK, &micsigs, NULL);
-		sigprocmask(SIG_UNBLOCK, &sigs, NULL);
-		execvp(argv[0], (char **)argv);
-		fprintf(stderr, "error: cannot run %s: %s\n", argv[0], strerror(errno));
-		_exit(127);
+	if (pid)
+		return pid;
+	prctl(PR_SET_PDEATHSIG, SIGINT);
+	if (getppid() != self)
+		_exit(1);
+	if ((fd = open(logpath, O_WRONLY | O_CREAT | O_TRUNC, 0600)) >= 0) {
+		dup2(out >= 0 ? out : fd, STDOUT_FILENO);
+		dup2(fd, STDERR_FILENO);
+		close(fd);
 	}
+	sigemptyset(&early);
+	sigaddset(&early, SIGUSR1);
+	sigaddset(&early, SIGUSR2);
+	sigaddset(&early, MICON);
+	sigaddset(&early, MICOFF);
+	sigprocmask(SIG_SETMASK, &early, NULL);
+	execvp(argv[0], (char **)argv);
+	fprintf(stderr, "error: cannot run %s: %s\n", argv[0], strerror(errno));
+	_exit(127);
+}
+
+static int
+record(const Target *t)
+{
+	const char *argv[MAXARGS];
+	char file[PATH_MAX], why[1024];
+	struct stat st;
+	pid_t pid;
+	size_t n;
+	int status = 0, saved, mic = micon();
+
+	makename(file, sizeof(file), nameformat);
+	n = command(argv, t, mic);
+	argv[n++] = "-o";
+	argv[n++] = file;
+	argv[n] = NULL;
+	pid = launch(argv, -1);
 	status = supervise(pid, mic);
 
 	saved = !stat(file, &st) && st.st_size > 0;
 	if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && saved) {
-		offer(file);
+		offer("recording saved", file);
 		return 0;
 	}
 	if (WIFSIGNALED(status) && WTERMSIG(status) == SIGINT && !saved) {
@@ -797,11 +824,154 @@ record(const Target *t)
 		lasterror(why, sizeof(why));
 	if (saved) {
 		notify("recording ended early", why);
-		offer(file);
+		offer("recording saved", file);
 	} else {
 		notify("recording failed", why);
 	}
 	return 1;
+}
+
+static void
+replaysaved(const char *path)
+{
+	char file[PATH_MAX];
+	pid_t pid;
+
+	makename(file, sizeof(file), replayformat);
+	if (rename(path, file) < 0)
+		format(file, sizeof(file), "%s", path);
+	if ((pid = fork()) < 0)
+		notify("replay saved", file);
+	if (pid)
+		return;
+	offer("replay saved", file);
+	_exit(0);
+}
+
+static void
+replayoutput(int fd)
+{
+	static char buf[PATH_MAX];
+	static size_t len;
+	char *end;
+	ssize_t got;
+
+	if ((got = read(fd, buf + len, sizeof(buf) - 1 - len)) <= 0)
+		return;
+	len += got;
+	buf[len] = '\0';
+	while ((end = strchr(buf, '\n'))) {
+		*end = '\0';
+		if (buf[0] == '/')
+			replaysaved(buf);
+		else if (strstr(buf, "error"))
+			notify("replay not saved", buf);
+		len -= end + 1 - buf;
+		memmove(buf, end + 1, len + 1);
+	}
+	if (len == sizeof(buf) - 1)
+		len = 0;
+}
+
+static int
+replay(void)
+{
+	const char *argv[MAXARGS];
+	char dir[PATH_MAX], why[1024];
+	struct signalfd_siginfo si;
+	struct pollfd fds[2];
+	Target t = { 0 };
+	pid_t pid, owner;
+	size_t n;
+	int out[2], status = 0, mic, done = 0, asked = 0;
+
+	setpaths("rec.replay");
+	if ((lockfd = lock(&owner)) < 0)
+		return owner > 0 && !kill(owner, SIGINT) ? 0 : 1;
+	signal(SIGINT, SIG_DFL);
+	sigprocmask(SIG_BLOCK, &sigs, NULL);
+	opendisplay();
+	pickfull(&t);
+	XCloseDisplay(dpy);
+	outputdir(dir, sizeof(dir));
+	if (pipe2(out, O_CLOEXEC) < 0)
+		die("cannot make a pipe: %s", strerror(errno));
+	mic = micon();
+	n = command(argv, &t, mic);
+	argv[n++] = "-r";
+	argv[n++] = replaytime;
+	argv[n++] = "-o";
+	argv[n++] = dir;
+	argv[n] = NULL;
+	pid = launch(argv, out[1]);
+	close(out[1]);
+	fds[0].fd = signalfd(-1, &sigs, SFD_CLOEXEC);
+	fds[1].fd = out[0];
+	fds[0].events = fds[1].events = POLLIN;
+	writestate("running", pid, time(NULL));
+	if (micon() != mic)
+		kill(pid, micon() ? MICON : MICOFF);
+	notify("replay on", replaytext);
+	while (!done) {
+		if (poll(fds, 2, -1) < 0)
+			continue;
+		if (fds[1].revents & POLLIN)
+			replayoutput(out[0]);
+		else if (fds[1].revents)
+			fds[1].fd = -1;
+		if (!(fds[0].revents & POLLIN) || read(fds[0].fd, &si, sizeof(si)) != sizeof(si))
+			continue;
+		if (si.ssi_signo == SIGUSR1) {
+			kill(pid, micon() ? MICON : MICOFF);
+		} else if (si.ssi_signo == SIGUSR2) {
+			kill(pid, SIGUSR1);
+		} else if (si.ssi_signo != SIGCHLD) {
+			asked = 1;
+			kill(pid, SIGINT);
+		}
+		while ((owner = waitpid(-1, &status, WNOHANG)) > 0)
+			if (owner == pid) {
+				done = 1;
+				break;
+			}
+	}
+	unlink(statepath);
+	if (asked) {
+		notify("replay off", "");
+		return 0;
+	}
+	lasterror(why, sizeof(why));
+	notify("replay stopped", why);
+	return 1;
+}
+
+static int
+savereplay(void)
+{
+	pid_t owner;
+	int fd;
+
+	setpaths("rec.replay");
+	if ((fd = lock(&owner)) >= 0) {
+		close(fd);
+		notify("replay is off", "turn it on first");
+		return 1;
+	}
+	return owner > 0 && !access(statepath, F_OK) && !kill(owner, SIGUSR2) ? 0 : 1;
+}
+
+static int
+micsignal(const char *name)
+{
+	pid_t owner;
+	int fd;
+
+	setpaths(name);
+	if ((fd = lock(&owner)) >= 0) {
+		close(fd);
+		return 0;
+	}
+	return owner > 0 && !access(statepath, F_OK) && !kill(owner, SIGUSR1);
 }
 
 static int
@@ -822,7 +992,6 @@ static int
 togglemic(void)
 {
 	const char *when = "";
-	pid_t owner;
 	int fd, on = !micon();
 
 	if (on) {
@@ -832,9 +1001,9 @@ togglemic(void)
 	} else if (unlink(micpath) < 0) {
 		die("cannot remove %s: %s", micpath, strerror(errno));
 	}
-	if ((fd = lock(&owner)) >= 0)
-		close(fd);
-	else if (owner > 0 && !access(statepath, F_OK) && !kill(owner, SIGUSR1))
+	if (micsignal("rec.replay"))
+		when = "in the replay";
+	if (micsignal("rec"))
 		when = "in this recording";
 	notify(on ? "microphone on" : "microphone off", when);
 	return 0;
@@ -879,17 +1048,21 @@ main(int argc, char *argv[])
 			puts("rec " VERSION);
 			return 0;
 		}
-		setpaths();
+		setpaths("rec");
 		if (!strcmp(argv[1], "stop"))
 			return tell(SIGINT);
 		if (!strcmp(argv[1], "pause"))
 			return tell(SIGUSR2);
 		if (!strcmp(argv[1], "mic"))
 			return togglemic();
+		if (!strcmp(argv[1], "replay"))
+			return replay();
+		if (!strcmp(argv[1], "save"))
+			return savereplay();
 		for (i = 0; i < LEN(modes); i++)
 			if (!strcmp(argv[1], modes[i].name))
 				return start(&modes[i]);
 	}
-	fputs("usage: rec select|area|full|last|mic|pause|stop|-v\n", stderr);
+	fputs("usage: rec select|area|full|last|mic|pause|stop|replay|save|-v\n", stderr);
 	return 2;
 }

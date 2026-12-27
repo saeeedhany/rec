@@ -230,11 +230,13 @@ static void install_signal_handlers(void) {
     signal(SIGRTMIN+7, microphone_handler);
     signal(SIGRTMIN+8, microphone_handler);
 
-    sigset_t microphone_signals;
-    sigemptyset(&microphone_signals);
-    sigaddset(&microphone_signals, SIGRTMIN+7);
-    sigaddset(&microphone_signals, SIGRTMIN+8);
-    sigprocmask(SIG_UNBLOCK, &microphone_signals, NULL);
+    sigset_t early_signals;
+    sigemptyset(&early_signals);
+    sigaddset(&early_signals, SIGUSR1);
+    sigaddset(&early_signals, SIGUSR2);
+    sigaddset(&early_signals, SIGRTMIN+7);
+    sigaddset(&early_signals, SIGRTMIN+8);
+    sigprocmask(SIG_UNBLOCK, &early_signals, NULL);
 }
 
 static void set_display_server_environment_variables(void) {

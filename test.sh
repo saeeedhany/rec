@@ -14,11 +14,22 @@ cat > "$tmp/lib/gpu-screen-recorder" <<'FAKE'
 if [ -z "$UNBLOCKED" ]; then
 	export UNBLOCKED=1
 	exec python3 -c 'import os, signal, sys
-signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGRTMIN + 7, signal.SIGRTMIN + 8})
+signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1, signal.SIGUSR2, signal.SIGRTMIN + 7, signal.SIGRTMIN + 8})
 os.execv(sys.argv[1], sys.argv[1:])' "$0" "$@"
 fi
-printf '%s\n' "$*" > "$T/args"
 for last; do :; done
+case "$*" in *" -r "*)
+	printf '%s\n' "$*" > "$T/rargs"
+	trap 'exit 0' INT
+	trap 'echo data > "$last/Replay_x.mp4"; echo "$last/Replay_x.mp4"' USR1
+	trap 'echo on >> "$T/rmic"' RTMIN+7
+	trap 'echo off >> "$T/rmic"' RTMIN+8
+	echo ready > "$T/rready"
+	while [ ! -e "$T/rfail" ]; do sleep 0.02; done
+	echo "gsr error: fake replay failure" >&2
+	exit 1 ;;
+esac
+printf '%s\n' "$*" > "$T/args"
 case "$(cat "$T/behave" 2>/dev/null)" in
 fail) echo "gsr error: fake failure" >&2; exit 1 ;;
 early) echo data > "$last"; echo "gsr error: window closed" >&2; exit 3 ;;
@@ -147,6 +158,22 @@ reset; rm -f "$T/mic"; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/de
 check "mic switches while recording" '[ "$(tr "\n" " " < "$T/mic")" = "off on off " ] && grep -q "microphone on in this recording" "$T/notes" && [ $code = 0 ]'
 reset; begin full; finish
 check "mic is off again" 'grep -q -- "-mic no -a" "$T/args" && ! grep -q microphone "$T/notes"'
+reset; "$bin" save 2>/dev/null
+check "save says when replay is off" 'grep -q "replay is off" "$T/notes"'
+"$bin" replay 2>/dev/null & rp=$!
+wait_for "test -e $T/rready"; wait_for "grep -q 'replay on' $T/notes"
+check "replay keeps the last seconds of the full screen" 'grep -q -- "-w screen .*-r 30 -o $T/home/videos" "$T/rargs"'
+"$bin" save; wait_for "ls $T/home/videos/replay_*.mp4"; wait_for "grep -q 'replay saved' $T/notes"
+check "saved replay is renamed and offered" '[ "$(ls "$T/home/videos" | grep -c "^replay_.*mp4$")" = 1 ] && grep -q "A 0=play.*replay saved" "$T/notes"'
+"$bin" mic 2>/dev/null; wait_for "grep -q on $T/rmic"; "$bin" mic 2>/dev/null; wait_for "grep -q off $T/rmic"
+check "mic switches in the replay" 'grep -q "microphone on in the replay" "$T/notes" && grep -q off "$T/rmic"'
+begin full; finish
+check "recording works while replay is on" '[ $code = 0 ] && kill -0 $rp && [ -e "$T/run/rec.replay.state" ]'
+"$bin" replay; wait $rp; code=$?
+check "replay turns off" '[ $code = 0 ] && grep -q "replay off" "$T/notes" && [ ! -e "$T/run/rec.replay.state" ]'
+reset; "$bin" replay 2>/dev/null & rp=$!
+wait_for "test -e $T/run/rec.replay.state"; touch "$T/rfail"; wait $rp; code=$?; rm "$T/rfail"
+check "a broken replay says why" '[ $code = 1 ] && grep -q "replay stopped.*fake replay failure" "$T/notes"'
 saver() {
 	python3 -c 'import ctypes
 x = ctypes.CDLL("libX11.so.6"); s = ctypes.CDLL("libXss.so.1")

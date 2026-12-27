@@ -53,6 +53,12 @@ Editing, GIF export, streaming, webcam, Wayland, and a graphical interface.
 
 A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program connection. The recorder draws its live contents over the window at the matching position and scale, with the mouse on top.
 
+## Instant replay
+
+`rec replay` runs a second recorder with a memory buffer, separate from normal recordings, with its own `rec.replay.lock`, `rec.replay.state` and `rec.replay.log`. `rec save` sends SIGUSR2 to it, which asks the recorder to save. The recorder prints the path of each saved file, and `rec` renames it with `replayformat` and offers the usual actions in a separate process, so another save can happen meanwhile.
+
+Measured at 1920x1080 and 60 frames per second with a mostly still screen: about 10 percent of one core and 112 MB of memory.
+
 ## Screen sleep
 
 `rec` suspends the X screen saver, which also covers display power saving and the automatic lock that follows it, while recording. The X server drops the suspension when `rec` exits for any reason, so a crash cannot leave the screen awake. It is released while paused, so a forgotten pause does not keep the screen on.
@@ -100,7 +106,7 @@ Steps:
 2. Build in the resize fix and popups. Done, see below.
 3. Install it as the only recorder, with its own permission helper for screen capture. Done.
 4. Remove what is not used here, such as Wayland, webcam and streaming, with NVIDIA capture last.
-5. Add features, such as instant replay, a time limit and trimming.
+5. Add features, such as a time limit and trimming.
 
 The microphone is opened when it is turned on and closed when it is turned off, with silence in between. Keeping it open would show it as in use and switch Bluetooth headsets to call quality. Turning it on or off fades over one audio frame to avoid clicks. `rec mic` signals the running `rec`, which sends SIGRTMIN+7 (on) or SIGRTMIN+8 (off) to the recorder. The two signals carry the wanted state, so a repeated one does no harm.
 

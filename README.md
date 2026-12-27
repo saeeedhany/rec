@@ -9,6 +9,8 @@ A small screen recorder for X11. `rec` picks the target, and its own copy of [gp
     rec full     record the monitor under the pointer
     rec last     record the last target again
     rec mic      turn the microphone on or off
+    rec replay   turn instant replay on or off
+    rec save     save the last seconds of the replay
     rec pause    pause or resume
     rec stop     stop and save
 
@@ -56,11 +58,25 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + m
         rec mic
 
+    super + ctrl + b
+        rec replay
+
+    super + ctrl + v
+        rec save
+
     super + ctrl + p
         rec pause
 
     super + ctrl + s
         rec stop
+
+## Instant replay
+
+`rec replay` keeps the last 30 seconds of the full screen in memory, and `rec save` writes them to a video without stopping. Nothing is written to disk until you save. Run `rec replay` again to turn it off. It is off after you log in.
+
+Set the length in seconds with `replaytime`, and change `replaytext` to match. `rec mic` also switches the microphone in the replay. Normal recordings work while replay is on.
+
+Replay records all the time, so it uses some battery. It does not keep the screen awake.
 
 ## Popups
 

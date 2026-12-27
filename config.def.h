@@ -16,6 +16,10 @@ static const char *starttext   = "super + ctrl + s to stop";
 static const int startdelay    = 1000;
 static const int fadedelay     = 300;
 
+static const char *replaytime   = "30";
+static const char *replayformat = "replay_%Y-%m-%d_%H%M%S";
+static const char *replaytext   = "super + ctrl + v saves the last 30 seconds";
+
 static const int menudelay     = 10000;
 static const Action actions[]  = {
 	{ "play",        "exec mpv \"$1\"" },
