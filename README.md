@@ -8,6 +8,7 @@ A small screen recorder for X11. It picks a target and hands the recording to [g
     rec area     click a window to record the screen area it covers
     rec full     record the monitor under the pointer
     rec last     record the last target again
+    rec mic      turn the microphone on or off
     rec pause    pause or resume
     rec stop     stop and save
 
@@ -29,7 +30,7 @@ A short message says how to stop, and recording waits until it is gone. If you c
 
 When a recording is saved, the notification offers play, copy file, open folder and trash. With dunst, middle click it to open the menu. Dunst needs a working `dmenu` setting for that. Change the choices in `actions`: each one is a label and a shell command, and `$1` is the saved file. The defaults use mpv, xclip, st, nnn and gio.
 
-To record the microphone too, set `audio` to `{ "default_output|default_input", NULL }`, which mixes both into one track.
+The microphone is off until you run `rec mic`, and it is off again after you log out. The start message says when it is on. A change during a recording applies to the next one. `audio` lists what is recorded with the microphone off, and `micaudio` with it on. Sources joined with `|` are mixed into one track.
 
 To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
@@ -46,6 +47,9 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
     super + ctrl + l
         rec last
+
+    super + ctrl + m
+        rec mic
 
     super + ctrl + p
         rec pause

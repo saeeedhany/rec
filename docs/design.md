@@ -15,8 +15,9 @@ Record the screen on dwm with one key press: pick a target, record, press again 
 2. `rec area`: click a window to record the screen area it occupies. The area does not follow the window.
 3. `rec full`: record the monitor under the pointer.
 4. `rec last`: record the last target again. It is kept in `$XDG_RUNTIME_DIR/rec.last` until logout. A closed window is refused, even if its id now belongs to another program.
-5. `rec pause`: pause or resume.
-6. `rec stop`: stop and save.
+5. `rec mic`: turn the microphone on or off for the next recordings. `$XDG_RUNTIME_DIR/rec.mic` exists while it is on, so it is off after logout.
+6. `rec pause`: pause or resume.
+7. `rec stop`: stop and save.
 
 Running `select`, `area`, `full` or `last` while a recording is active stops and saves it.
 
@@ -39,7 +40,7 @@ Output folder, file name format, frame rate, quality, container, audio sources, 
 
 ## Desktop integration
 
-1. sxhkd: `super + shift + r` for select, `super + ctrl + r` for full, `super + ctrl + shift + r` for area, `super + ctrl + l` for last, `super + ctrl + p` for pause, `super + ctrl + s` for stop. `super + r` is already used by `remote` and stays as it is.
+1. sxhkd: `super + shift + r` for select, `super + ctrl + r` for full, `super + ctrl + shift + r` for area, `super + ctrl + l` for last, `super + ctrl + m` for the microphone, `super + ctrl + p` for pause, `super + ctrl + s` for stop. `super + r` is already used by `remote` and stays as it is.
 2. dwmblocks: add `gpu-screen-reco` (the process name as Linux shortens it) to the list in the existing `recording` script, so the current REC timer works.
 
 ## Non goals

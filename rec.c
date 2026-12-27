@@ -61,7 +61,7 @@ static Display *dpy;
 static Window root;
 static sigset_t sigs;
 static int lockfd = -1;
-static char lockpath[PATH_MAX], logpath[PATH_MAX], statepath[PATH_MAX], lastpath[PATH_MAX];
+static char lockpath[PATH_MAX], logpath[PATH_MAX], statepath[PATH_MAX], lastpath[PATH_MAX], micpath[PATH_MAX];
 
 static pid_t
 spawn(const char **argv)
@@ -501,6 +501,7 @@ setpaths(void)
 	format(logpath, sizeof(logpath), "%s/rec.log", dir);
 	format(statepath, sizeof(statepath), "%s/rec.state", dir);
 	format(lastpath, sizeof(lastpath), "%s/rec.last", dir);
+	format(micpath, sizeof(micpath), "%s/rec.mic", dir);
 }
 
 static int
@@ -623,16 +624,23 @@ offer(const char *file)
 }
 
 static int
+micon(void)
+{
+	return !access(micpath, F_OK);
+}
+
+static int
 announce(void)
 {
 	struct timespec now, end;
-	char ms[32];
+	char ms[32], text[256];
 	int sig, wait = startdelay + fadedelay;
 
 	if (startdelay <= 0 || !notifycmd[0])
 		return 1;
 	format(ms, sizeof(ms), "%d", startdelay);
-	notifyfor(ms, "recording starts now", starttext);
+	format(text, sizeof(text), "%s%s", starttext, micon() ? ", microphone on" : "");
+	notifyfor(ms, "recording starts now", text);
 	clock_gettime(CLOCK_MONOTONIC, &end);
 	end.tv_sec += wait / 1000;
 	end.tv_nsec += wait % 1000 * 1000000L;
@@ -689,7 +697,7 @@ supervise(pid_t pid)
 static int
 record(const Target *t)
 {
-	const char *argv[MAXARGS];
+	const char *argv[MAXARGS], **sources = micon() ? micaudio : audio;
 	char file[PATH_MAX], why[1024];
 	struct stat st;
 	pid_t pid, self = getpid();
@@ -716,9 +724,9 @@ record(const Target *t)
 		argv[n++] = "-p";
 		argv[n++] = PLUGIN;
 	}
-	for (i = 0; audio[i] && n < MAXARGS - 5; i++) {
+	for (i = 0; sources[i] && n < MAXARGS - 5; i++) {
 		argv[n++] = "-a";
-		argv[n++] = audio[i];
+		argv[n++] = sources[i];
 	}
 	for (i = 0; extraargs[i] && n < MAXARGS - 3; i++)
 		argv[n++] = extraargs[i];
@@ -781,6 +789,28 @@ tell(int sig)
 }
 
 static int
+togglemic(void)
+{
+	const char *when = "";
+	pid_t owner;
+	int fd, on = !micon();
+
+	if (on) {
+		if ((fd = open(micpath, O_WRONLY | O_CREAT | O_CLOEXEC, 0600)) < 0)
+			die("cannot write %s: %s", micpath, strerror(errno));
+		close(fd);
+	} else if (unlink(micpath) < 0) {
+		die("cannot remove %s: %s", micpath, strerror(errno));
+	}
+	if ((fd = lock(&owner)) < 0)
+		when = "from the next recording";
+	else
+		close(fd);
+	notify(on ? "microphone on" : "microphone off", when);
+	return 0;
+}
+
+static int
 start(const Mode *m)
 {
 	Target t = { 0 };
@@ -823,10 +853,12 @@ main(int argc, char *argv[])
 			return tell(SIGINT);
 		if (!strcmp(argv[1], "pause"))
 			return tell(SIGUSR2);
+		if (!strcmp(argv[1], "mic"))
+			return togglemic();
 		for (i = 0; i < LEN(modes); i++)
 			if (!strcmp(argv[1], modes[i].name))
 				return start(&modes[i]);
 	}
-	fputs("usage: rec select|area|full|last|pause|stop|-v\n", stderr);
+	fputs("usage: rec select|area|full|last|mic|pause|stop|-v\n", stderr);
 	return 2;
 }

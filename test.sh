@@ -131,6 +131,14 @@ check "state file says paused" 'grep -qE "^paused [0-9]+ [0-9]+$" "$T/run/rec.st
 check "state file says running again" 'grep -qE "^running [0-9]+ [0-9]{10}$" "$T/run/rec.state"'
 finish
 check "state file is removed at the end" '[ ! -e "$T/run/rec.state" ]'
+reset; "$bin" mic 2>/dev/null
+check "mic turns on and says so" 'grep -q "microphone on" "$T/notes"'
+begin full; finish
+check "mic is recorded and announced" 'grep -q -- "-a default_output|default_input" "$T/args" && grep -q "to stop, microphone on" "$T/notes"'
+reset; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/dev/null; finish
+check "mic change while recording waits for the next one" 'grep -q "microphone off from the next recording" "$T/notes" && [ $code = 0 ]'
+reset; begin full; finish
+check "mic is off again" 'grep -q -- "-a default_output -o" "$T/args" && ! grep -q microphone "$T/notes"'
 again() {
 	grep -oE -- '-w [^ ]+' "$T/args" > "$T/want"
 	rm -f "$T/ready" "$T/args"
