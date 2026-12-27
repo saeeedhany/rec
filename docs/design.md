@@ -53,6 +53,12 @@ Editing, GIF export, streaming, webcam, Wayland, and a graphical interface.
 
 A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program connection. The recorder draws its live contents over the window at the matching position and scale, with the mouse on top.
 
+## Sound only and time limit
+
+`rec sound` starts the recorder without a picture source and saves with the `soundtype` extension. The recorder accepts only mp3 for this. It does not keep the screen awake. `rec last` repeats it like any other target.
+
+`rec -t` is handled by `rec`, which sends the usual stop signal when the time is used up. The clock stops while paused.
+
 ## Instant replay
 
 `rec replay` runs a second recorder with a memory buffer, separate from normal recordings, with its own `rec.replay.lock`, `rec.replay.state` and `rec.replay.log`. `rec save` sends SIGUSR2 to it, which asks the recorder to save. The recorder prints the path of each saved file, and `rec` renames it with `replayformat` and offers the usual actions in a separate process, so another save can happen meanwhile.
@@ -106,7 +112,7 @@ Steps:
 2. Build in the resize fix and popups. Done, see below.
 3. Install it as the only recorder, with its own permission helper for screen capture. Done.
 4. Remove what is not used here, such as Wayland, webcam and streaming, with NVIDIA capture last.
-5. Add features, such as a time limit and trimming.
+5. Add features, such as trimming, GIF and a smaller copy for sharing.
 
 The microphone is opened when it is turned on and closed when it is turned off, with silence in between. Keeping it open would show it as in use and switch Bluetooth headsets to call quality. Turning it on or off fades over one audio frame to avoid clicks. `rec mic` signals the running `rec`, which sends SIGRTMIN+7 (on) or SIGRTMIN+8 (off) to the recorder. The two signals carry the wanted state, so a repeated one does no harm.
 

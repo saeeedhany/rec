@@ -2,6 +2,7 @@ static const char *recorder    = LIBDIR "/gpu-screen-recorder";
 static const char *outdir      = "~/videos";
 static const char *nameformat  = "rec_%Y-%m-%d_%H%M%S";
 static const char *container   = "mp4";
+static const char *soundtype   = "mp3";
 static const char *framerate   = "60";
 static const char *quality     = "very_high";
 static const char *cursor      = "yes";
@@ -22,7 +23,7 @@ static const char *replaytext   = "super + ctrl + v saves the last 30 seconds";
 
 static const int menudelay     = 10000;
 static const Action actions[]  = {
-	{ "play",        "exec mpv \"$1\"" },
+	{ "play",        "exec mpv --force-window \"$1\"" },
 	{ "copy file",   "printf 'file://%s\\r\\n' \"$1\" | xclip -selection clipboard -t text/uri-list" },
 	{ "open folder", "exec st -e nnn \"${1%/*}\"" },
 	{ "trash",       "exec gio trash \"$1\"" },

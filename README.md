@@ -8,6 +8,7 @@ A small screen recorder for X11. `rec` picks the target, and its own copy of [gp
     rec area     click a window to record the screen area it covers
     rec full     record the monitor under the pointer
     rec last     record the last target again
+    rec sound    record only sound to an mp3 file
     rec mic      turn the microphone on or off
     rec replay   turn instant replay on or off
     rec save     save the last seconds of the replay
@@ -55,6 +56,9 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + l
         rec last
 
+    super + ctrl + shift + a
+        rec sound
+
     super + ctrl + m
         rec mic
 
@@ -69,6 +73,12 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
     super + ctrl + s
         rec stop
+
+## Time limit
+
+    rec -t 10m full
+
+stops and saves by itself after 10 minutes. It works with select, area, full, last and sound. The time is in seconds, or ends in `s`, `m` or `h`. Paused time does not count.
 
 ## Instant replay
 

@@ -52,7 +52,8 @@ exit 0
 FAKE
 cat > "$tmp/bin/mpv" <<'FAKE'
 #!/bin/sh
-printf '%s\n' "$1" > "$T/played"
+for last; do :; done
+printf '%s\n' "$last" > "$T/played"
 FAKE
 chmod +x "$tmp/bin/"* "$tmp/lib/"*
 
@@ -174,6 +175,18 @@ check "replay turns off" '[ $code = 0 ] && grep -q "replay off" "$T/notes" && [ 
 reset; "$bin" replay 2>/dev/null & rp=$!
 wait_for "test -e $T/run/rec.replay.state"; touch "$T/rfail"; wait $rp; code=$?; rm "$T/rfail"
 check "a broken replay says why" '[ $code = 1 ] && grep -q "replay stopped.*fake replay failure" "$T/notes"'
+reset; begin sound; wait_for "test -e $T/ready"; "$bin" pause; wait_for "grep -q ^paused $T/run/rec.state"; "$bin" pause; finish
+check "sound only saves one mp3 without a picture" '[ $code = 0 ] && [ "$(ls "$T/home/videos" | grep -c "mp3$")" = 1 ] && ! grep -qE -- "-w |-f " "$T/args" && grep -q -- "-c mp3" "$T/args"'
+reset; begin last; finish
+check "last repeats sound only" '! grep -q -- "-w " "$T/args" && grep -q -- "-c mp3" "$T/args"'
+reset; "$bin" -t 2 full 2>/dev/null & lp=$!
+wait_for "test -e $T/run/rec.state"; t0=$(date +%s%N); wait $lp; code=$?; ms=$((($(date +%s%N) - t0) / 1000000))
+check "time limit stops and saves" '[ $code = 0 ] && [ $ms -ge 1800 ] && [ $ms -lt 3000 ] && grep -q "stops after 2" "$T/notes" && grep -q "recording saved" "$T/notes"'
+reset; "$bin" -t 2s full 2>/dev/null & lp=$!
+wait_for "test -e $T/run/rec.state"; t0=$(date +%s%N); sleep 0.5; "$bin" pause; sleep 2; "$bin" pause; wait $lp; code=$?; ms=$((($(date +%s%N) - t0) / 1000000))
+check "paused time does not count" '[ $code = 0 ] && [ $ms -ge 3800 ] && [ $ms -lt 5000 ]'
+for bad in 0 -5 10x m 1h30; do "$bin" -t "$bad" full 2>/dev/null; [ $? = 2 ] || echo "$bad" >> "$T/accepted"; done
+check "wrong time limits are refused" '[ ! -e "$T/accepted" ]'
 saver() {
 	python3 -c 'import ctypes
 x = ctypes.CDLL("libX11.so.6"); s = ctypes.CDLL("libXss.so.1")
