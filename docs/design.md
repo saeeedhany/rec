@@ -53,6 +53,10 @@ Editing, GIF export, streaming, webcam, Wayland, and a graphical interface.
 
 A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program connection. The recorder draws its live contents over the window at the matching position and scale, with the mouse on top.
 
+## Trim and share
+
+`share.sh` does the work with ffmpeg and is started from `actions`, so the menu stays plain shell commands. It works in a hidden temporary folder next to the recording and moves the finished file into place, so a failed or cancelled job leaves nothing behind. Trimming a video encodes it again, because cutting without that can only start at a keyframe, up to two seconds away. The smaller copy computes the bitrate from the size and length, encodes in two passes, and lowers the bitrate if the result is still too big. `trim.lua` adds the marking keys to mpv.
+
 ## Sound only and time limit
 
 `rec sound` starts the recorder without a picture source and saves with the `soundtype` extension. The recorder accepts only mp3 for this. It does not keep the screen awake. `rec last` repeats it like any other target.
@@ -112,7 +116,7 @@ Steps:
 2. Build in the resize fix and popups. Done, see below.
 3. Install it as the only recorder, with its own permission helper for screen capture. Done.
 4. Remove what is not used here, such as Wayland, webcam and streaming, with NVIDIA capture last.
-5. Add features, such as trimming, GIF and a smaller copy for sharing.
+5. Add features, such as showing pressed keys.
 
 The microphone is opened when it is turned on and closed when it is turned off, with silence in between. Keeping it open would show it as in use and switch Bluetooth headsets to call quality. Turning it on or off fades over one audio frame to avoid clicks. `rec mic` signals the running `rec`, which sends SIGRTMIN+7 (on) or SIGRTMIN+8 (off) to the recorder. The two signals carry the wanted state, so a repeated one does no harm.
 

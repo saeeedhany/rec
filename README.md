@@ -34,7 +34,7 @@ Edit `config.h` and run `make install` again. The first build creates it from `c
 
 A short message says how to stop, and recording waits until it is gone. If you change the stop shortcut, change `starttext` too. Set `startdelay` to 0 to start at once.
 
-When a recording is saved, the notification offers play, copy file, open folder and trash. With dunst, middle click it to open the menu. Dunst needs a working `dmenu` setting for that. Change the choices in `actions`: each one is a label and a shell command, and `$1` is the saved file. The defaults use mpv, xclip, st, nnn and gio.
+When a recording is saved, the notification offers play, copy file, trim, fit in 10 MB, gif, open folder and trash. With dunst, middle click it to open the menu. Dunst needs a working `dmenu` setting for that. Change the choices in `actions`: each one is a label and a shell command, and `$1` is the saved file. The defaults use mpv, ffmpeg, xclip, st, nnn and gio.
 
 The microphone is off until you run `rec mic`, and it is off again after you log out. The start message says when it is on. You can switch it in the middle of a recording, and the microphone is only open while it is on.
 
@@ -73,6 +73,18 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
     super + ctrl + s
         rec stop
+
+## Trim and share
+
+These are in the menu of a saved recording. Each one makes a new file next to the original, never changes the original, and then offers the same menu for the new file.
+
+Trim opens the video in mpv. Go to the first moment and press `i`, go to the last one and press `o`, then press enter to save or `q` to cancel.
+
+Fit in 10 MB makes a smaller mp4 for chat apps. Change the size by editing `share small 10` in `actions`.
+
+Gif is limited to one minute. `share gif 12 640` means 12 frames per second and up to 640 pixels wide.
+
+Run `rec menu FILE` to get the menu for any older recording.
 
 ## Time limit
 

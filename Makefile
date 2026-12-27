@@ -13,18 +13,21 @@ recorder:
 
 test:
 	sh test.sh
+	sh test_share.sh
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(LIBDIR)
 	install -m 755 rec $(DESTDIR)$(PREFIX)/bin/rec
 	install -m 755 build/recorder/gpu-screen-recorder $(DESTDIR)$(LIBDIR)/gpu-screen-recorder
+	install -m 755 share.sh $(DESTDIR)$(LIBDIR)/share
+	install -m 644 trim.lua $(DESTDIR)$(LIBDIR)/trim.lua
 
 helper: recorder
 	sudo install -o root -g root -m 755 build/recorder/gsr-kms-server $(HELPERDIR)/gsr-kms-server
 	sudo setcap cap_sys_admin+ep $(HELPERDIR)/gsr-kms-server
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/rec $(DESTDIR)$(LIBDIR)/gpu-screen-recorder
+	rm -f $(DESTDIR)$(PREFIX)/bin/rec $(DESTDIR)$(LIBDIR)/gpu-screen-recorder $(DESTDIR)$(LIBDIR)/share $(DESTDIR)$(LIBDIR)/trim.lua
 
 clean:
 	rm -f rec

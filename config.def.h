@@ -25,6 +25,9 @@ static const int menudelay     = 10000;
 static const Action actions[]  = {
 	{ "play",        "exec mpv --force-window \"$1\"" },
 	{ "copy file",   "printf 'file://%s\\r\\n' \"$1\" | xclip -selection clipboard -t text/uri-list" },
+	{ "trim",        "exec " LIBDIR "/share trim \"$1\"" },
+	{ "fit in 10 MB", "exec " LIBDIR "/share small 10 \"$1\"" },
+	{ "gif",         "exec " LIBDIR "/share gif 12 640 \"$1\"" },
 	{ "open folder", "exec st -e nnn \"${1%/*}\"" },
 	{ "trash",       "exec gio trash \"$1\"" },
 	{ NULL, NULL },

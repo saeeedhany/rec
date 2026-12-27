@@ -633,9 +633,12 @@ choose(const char *title, const char *file)
 static void
 offer(const char *title, const char *file)
 {
+	char self[PATH_MAX];
+	ssize_t len;
 	int pick;
 
-	close(lockfd);
+	if (lockfd >= 0)
+		close(lockfd);
 	sigprocmask(SIG_UNBLOCK, &sigs, NULL);
 	if (!notifycmd[0] || !actions[0].label) {
 		notify(title, file);
@@ -644,6 +647,10 @@ offer(const char *title, const char *file)
 	fprintf(stderr, "rec: %s: %s\n", title, file);
 	if ((pick = choose(title, file)) < 0)
 		return;
+	if ((len = readlink("/proc/self/exe", self, sizeof(self) - 1)) > 0) {
+		self[len] = '\0';
+		setenv("REC", self, 1);
+	}
 	execl("/bin/sh", "sh", "-c", actions[pick].cmd, "rec", file, (char *)NULL);
 	die("cannot run %s", actions[pick].label);
 }
@@ -1105,6 +1112,12 @@ main(int argc, char *argv[])
 	sigaddset(&sigs, SIGUSR1);
 	sigaddset(&sigs, SIGUSR2);
 	sigaddset(&sigs, SIGCHLD);
+	if (argc == 3 && !strcmp(argv[1], "menu")) {
+		if (access(argv[2], R_OK) < 0)
+			die("cannot open %s: %s", argv[2], strerror(errno));
+		offer("file saved", argv[2]);
+		return 0;
+	}
 	if (argc == 4 && !strcmp(argv[1], "-t")) {
 		if (!(limit = parsetime(argv[2]))) {
 			fputs("rec: the time limit looks like 90, 90s, 10m or 1h\n", stderr);
@@ -1137,6 +1150,7 @@ main(int argc, char *argv[])
 				return start(&modes[i]);
 	}
 	fputs("usage: rec [-t time] select|area|full|last|sound\n"
-		"       rec mic|pause|stop|replay|save|-v\n", stderr);
+		"       rec mic|pause|stop|replay|save|-v\n"
+		"       rec menu file\n", stderr);
 	return 2;
 }
