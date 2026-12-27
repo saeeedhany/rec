@@ -1,6 +1,6 @@
 include config.mk
 
-all: rec popups.so
+all: rec recorder
 
 config.h:
 	cp config.def.h $@
@@ -8,8 +8,8 @@ config.h:
 rec: rec.c config.h config.mk
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ rec.c $(LDFLAGS) $(LDLIBS)
 
-popups.so: popups.c config.mk
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -o $@ popups.c $(LDFLAGS) $(PLUGINLIBS)
+recorder:
+	sh recorder.sh
 
 test:
 	sh test.sh
@@ -17,15 +17,16 @@ test:
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(LIBDIR)
 	install -m 755 rec $(DESTDIR)$(PREFIX)/bin/rec
-	install -m 755 popups.so $(DESTDIR)$(LIBDIR)/popups.so
+	install -m 755 build/recorder/gpu-screen-recorder $(DESTDIR)$(LIBDIR)/gpu-screen-recorder
 
-patched:
-	sh patched.sh $(DESTDIR)$(LIBDIR)
+helper: recorder
+	sudo install -o root -g root -m 755 build/recorder/gsr-kms-server $(HELPERDIR)/gsr-kms-server
+	sudo setcap cap_sys_admin+ep $(HELPERDIR)/gsr-kms-server
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/rec $(DESTDIR)$(LIBDIR)/popups.so $(DESTDIR)$(LIBDIR)/gpu-screen-recorder
+	rm -f $(DESTDIR)$(PREFIX)/bin/rec $(DESTDIR)$(LIBDIR)/gpu-screen-recorder
 
 clean:
-	rm -f rec popups.so
+	rm -f rec
 
-.PHONY: all test install patched uninstall clean
+.PHONY: all recorder test install helper uninstall clean

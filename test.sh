@@ -7,13 +7,11 @@ cp "$src/rec.c" "$src/config.mk" "$src/Makefile" "$tmp/src"
 sed 's/^\(static const int startdelay *=\).*/\1 20;/; s/^\(static const int fadedelay *=\).*/\1 20;/' "$src/config.def.h" > "$tmp/src/config.h"
 make -s -C "$tmp/src" LIBDIR="$tmp/lib" rec || exit 1
 bin="$tmp/src/rec"
-mkdir "$tmp/bin" "$tmp/run" "$tmp/home"
+mkdir "$tmp/bin" "$tmp/lib" "$tmp/run" "$tmp/home"
 
-cat > "$tmp/bin/gpu-screen-recorder" <<'FAKE'
+cat > "$tmp/lib/gpu-screen-recorder" <<'FAKE'
 #!/bin/bash
-[ "$1" = --version ] && exit 0
 printf '%s\n' "$*" > "$T/args"
-echo "$0" > "$T/who"
 for last; do :; done
 case "$(cat "$T/behave" 2>/dev/null)" in
 fail) echo "gsr error: fake failure" >&2; exit 1 ;;
@@ -37,7 +35,7 @@ cat > "$tmp/bin/mpv" <<'FAKE'
 #!/bin/sh
 printf '%s\n' "$1" > "$T/played"
 FAKE
-chmod +x "$tmp/bin/"*
+chmod +x "$tmp/bin/"* "$tmp/lib/"*
 
 n=90
 while [ -e "/tmp/.X$n-lock" ]; do n=$((n + 1)); done
@@ -141,14 +139,9 @@ reset; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/dev/null; finish
 check "mic change while recording waits for the next one" 'grep -q "microphone off from the next recording" "$T/notes" && [ $code = 0 ]'
 reset; begin full; finish
 check "mic is off again" 'grep -q -- "-a default_output -o" "$T/args" && ! grep -q microphone "$T/notes"'
-mkdir -p "$T/lib"; cp "$T/bin/gpu-screen-recorder" "$T/lib"
+sed -i 's/popups *=.*/popups = 0;/' "$T/src/config.h"; make -s -C "$T/src" LIBDIR="$T/lib" rec
 reset; begin select; drag $((X + 20)) $((Y + 20)) $((X + 20)) $((Y + 20)); finish
-check "a window uses the patched recorder" 'grep -q "$T/lib/" "$T/who"'
-reset; begin select; drag 100 100 300 251; finish
-check "a region uses the packaged recorder" 'grep -q "$T/bin/" "$T/who"'
-printf '#!/bin/sh\nexit 127\n' > "$T/lib/gpu-screen-recorder"
-reset; begin select; drag $((X + 20)) $((Y + 20)) $((X + 20)) $((Y + 20)); finish
-check "a broken patched recorder is skipped" '[ $code = 0 ] && grep -q "$T/bin/" "$T/who"'
+check "popups can be turned off for a window" 'grep -q -- "-popups no" "$T/args"'
 again() {
 	grep -oE -- '-w [^ ]+' "$T/args" > "$T/want"
 	rm -f "$T/ready" "$T/args"
