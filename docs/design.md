@@ -62,3 +62,21 @@ Editing, GIF export, streaming, webcam, Wayland, and a graphical interface.
 ## Checks
 
 Automated: argument building, file naming, lock handling, and stop behavior against a fake recorder. Real: record each mode with a moving test window and verify size, duration and content.
+
+## Lessons
+
+1. **Interrupts can be inherited as ignored.** A shell script that starts a program in the background makes it ignore SIGINT, and the recorder inherited that, so stop hung. `rec` resets SIGINT to its default at startup.
+2. **Notification buttons need explicit names.** `notify-send` documents automatic numbering from 0, but here it started at 1, so "play" ran "copy file". `rec` names every action itself.
+3. **Dunst needs a working `dmenu` setting.** Without one, the action menu never opens and nothing reports why.
+4. **Client id masks vary.** The part of a window id that identifies its program depends on the X server settings, so the plugin asks the server for the mask instead of assuming one.
+
+## Measurements
+
+Taken on 2026-12-27 with gpu-screen-recorder 6.2.4, dwm on Xorg, a Radeon 680M and a 1920x1080 display at 60 fps. The machine was busy, with a load average near 15 when checked. These are single short runs, not benchmarks.
+
+1. **Sound sync:** sound came 36 to 47 ms after the picture over 6 seconds, with no drift. This includes any delay in the test player.
+2. **Frame timing:** in 12 second fullscreen runs, 2 or 3 frames arrived 26 to 30 ms after the previous one instead of 17 ms. Some other runs had one longer gap near the start, 206 ms at most.
+3. **Processor use:** 12 percent of one core while recording a 640x360 window with popups, averaged over a few seconds with a pause in between.
+4. **Hidden windows:** a window moved off screen kept recording normally.
+5. **Resizing:** popups stayed aligned when the window grew and shrank during a recording.
+6. **Smallest size:** a 32x28 region was padded to 192x128.
