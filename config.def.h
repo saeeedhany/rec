@@ -6,6 +6,7 @@ static const char *framerate   = "60";
 static const char *quality     = "very_high";
 static const char *cursor      = "yes";
 static const int popups        = 1;
+static const int keepawake     = 1;
 
 static const char *audio[]     = { "volume:100:default_output|volume:100:mic:default_input", NULL };
 static const char *extraargs[] = { NULL };

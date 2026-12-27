@@ -17,6 +17,7 @@
 #include <X11/Xlib.h>
 #include <X11/cursorfont.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/extensions/scrnsaver.h>
 #include <X11/keysym.h>
 
 typedef struct {
@@ -668,12 +669,25 @@ announce(void)
 	}
 }
 
+static void
+holdscreen(int on)
+{
+	int event, error;
+
+	if (!dpy || !XScreenSaverQueryExtension(dpy, &event, &error))
+		return;
+	XScreenSaverSuspend(dpy, on);
+	XSync(dpy, False);
+}
+
 static int
 supervise(pid_t pid, int mic)
 {
 	time_t begin = time(NULL), elapsed = 0;
 	int status = 0, paused = 0, sig;
 
+	dpy = keepawake ? XOpenDisplay(NULL) : NULL;
+	holdscreen(1);
 	writestate("running", pid, begin);
 	if (micon() != mic)
 		kill(pid, micon() ? MICON : MICOFF);
@@ -690,6 +704,7 @@ supervise(pid_t pid, int mic)
 		}
 		kill(pid, SIGUSR2);
 		paused = !paused;
+		holdscreen(!paused);
 		if (paused) {
 			elapsed = time(NULL) - begin;
 			writestate("paused", pid, elapsed);
@@ -699,6 +714,8 @@ supervise(pid_t pid, int mic)
 		}
 	}
 	unlink(statepath);
+	if (dpy)
+		XCloseDisplay(dpy);
 	return status;
 }
 

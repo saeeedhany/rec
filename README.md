@@ -23,7 +23,7 @@ Running `select`, `area`, `full` or `last` while recording stops and saves. Esca
 
 `make helper` asks for your password. It installs `gsr-kms-server` in `/usr/local/bin` with the permission to read the screen, which recording a region or the full screen needs. Run it again when `recorder/kms` changes. Windows can be recorded without it.
 
-Building needs a C compiler, make, git, python, nasm, cmake, perl and the development files of X11, XCB, libva, libdrm, libpulse, PipeWire, Wayland, D-Bus, libcap and Vulkan. Running also needs notify-send.
+Building needs a C compiler, make, git, python, nasm, cmake, perl and the development files of X11, Xss, XCB, libva, libdrm, libpulse, PipeWire, Wayland, D-Bus, libcap and Vulkan. Running also needs notify-send.
 
 ## Customize
 
@@ -65,6 +65,10 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 ## Popups
 
 Menus and dialogs of a recorded window are part of the video. Set `popups` to 0 in `config.h` to leave them out.
+
+## Screen sleep
+
+The screen does not turn off or lock by itself while recording. Pausing or stopping gives the normal timer back. You can still lock it yourself. Set `keepawake` to 0 in `config.h` to turn this off.
 
 ## Limits
 

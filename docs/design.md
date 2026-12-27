@@ -53,6 +53,10 @@ Editing, GIF export, streaming, webcam, Wayland, and a graphical interface.
 
 A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program connection. The recorder draws its live contents over the window at the matching position and scale, with the mouse on top.
 
+## Screen sleep
+
+`rec` suspends the X screen saver, which also covers display power saving and the automatic lock that follows it, while recording. The X server drops the suspension when `rec` exits for any reason, so a crash cannot leave the screen awake. It is released while paused, so a forgotten pause does not keep the screen on.
+
 ## Pause state
 
 `$XDG_RUNTIME_DIR/rec.state` holds `running PID START` or `paused PID SECONDS`. The status bar reads it to hold the timer while paused.

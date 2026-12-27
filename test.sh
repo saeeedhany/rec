@@ -147,6 +147,22 @@ reset; rm -f "$T/mic"; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/de
 check "mic switches while recording" '[ "$(tr "\n" " " < "$T/mic")" = "off on off " ] && grep -q "microphone on in this recording" "$T/notes" && [ $code = 0 ]'
 reset; begin full; finish
 check "mic is off again" 'grep -q -- "-mic no -a" "$T/args" && ! grep -q microphone "$T/notes"'
+saver() {
+	python3 -c 'import ctypes
+x = ctypes.CDLL("libX11.so.6"); s = ctypes.CDLL("libXss.so.1")
+class Info(ctypes.Structure):
+    _fields_ = [("w", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int), ("til", ctypes.c_ulong), ("idle", ctypes.c_ulong), ("mask", ctypes.c_ulong)]
+x.XOpenDisplay.restype = ctypes.c_void_p; x.XDefaultRootWindow.restype = ctypes.c_ulong; x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+s.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(Info)]
+d = x.XOpenDisplay(None); i = Info(); s.XScreenSaverQueryInfo(d, x.XDefaultRootWindow(d), ctypes.byref(i)); print(i.state)'
+}
+reset; begin full; wait_for "test -e $T/run/rec.state"; xset s 1; sleep 2.5
+check "screen stays awake while recording" '[ "$(saver)" = 0 ]'
+"$bin" pause; wait_for "grep -q ^paused $T/run/rec.state"; sleep 2.5
+check "screen can sleep while paused" '[ "$(saver)" = 1 ]'
+"$bin" pause; wait_for "grep -q ^running $T/run/rec.state"; xset s reset; finish; sleep 2.5
+check "screen can sleep after recording" '[ "$(saver)" = 1 ]'
+xset s off; xset s reset
 sed -i 's/popups *=.*/popups = 0;/' "$T/src/config.h"; make -s -C "$T/src" LIBDIR="$T/lib" rec
 reset; begin select; drag $((X + 20)) $((Y + 20)) $((X + 20)) $((Y + 20)); finish
 check "popups can be turned off for a window" 'grep -q -- "-popups no" "$T/args"'
