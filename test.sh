@@ -1,0 +1,139 @@
+#!/bin/sh
+src=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+fails=0
+mkdir "$tmp/src"
+cp "$src/rec.c" "$src/config.mk" "$src/Makefile" "$tmp/src"
+sed 's/^\(static const int startdelay *=\).*/\1 20;/; s/^\(static const int fadedelay *=\).*/\1 20;/' "$src/config.def.h" > "$tmp/src/config.h"
+make -s -C "$tmp/src" rec || exit 1
+bin="$tmp/src/rec"
+mkdir "$tmp/bin" "$tmp/run" "$tmp/home"
+
+cat > "$tmp/bin/gpu-screen-recorder" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "$*" > "$T/args"
+for last; do :; done
+case "$(cat "$T/behave" 2>/dev/null)" in
+fail) echo "gsr error: fake failure" >&2; exit 1 ;;
+early) echo data > "$last"; echo "gsr error: window closed" >&2; exit 3 ;;
+esac
+trap 'echo data > "$last"; exit 0' INT
+trap 'echo paused >> "$T/pause"' USR2
+echo ready > "$T/ready"
+while :; do sleep 0.02; done
+FAKE
+cat > "$tmp/bin/notify-send" <<'FAKE'
+#!/bin/sh
+printf '%s\n' "$*" >> "$T/notes"
+case "$*" in *"-A 0=play"*)
+	[ -e "$T/hold" ] && sleep 2
+	cat "$T/pick" 2>/dev/null ;;
+esac
+exit 0
+FAKE
+cat > "$tmp/bin/mpv" <<'FAKE'
+#!/bin/sh
+printf '%s\n' "$1" > "$T/played"
+FAKE
+chmod +x "$tmp/bin/"*
+
+n=90
+while [ -e "/tmp/.X$n-lock" ]; do n=$((n + 1)); done
+Xvfb ":$n" -screen 0 1280x720x24 >/dev/null 2>&1 &
+xvfb=$!
+trap 'kill $xvfb $xt 2>/dev/null; rm -rf "$tmp"' EXIT
+export T="$tmp" DISPLAY=":$n" HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" PATH="$tmp/bin:$PATH"
+
+wait_for() {
+	i=0
+	while [ $i -lt 100 ]; do
+		eval "$1" >/dev/null 2>&1 && return 0
+		sleep 0.03
+		i=$((i + 1))
+	done
+	return 1
+}
+check() {
+	if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi
+}
+reset() {
+	rm -rf "$T/args" "$T/ready" "$T/notes" "$T/pause" "$T/behave" "$T/pick" "$T/hold" "$T/played" "$HOME/videos"
+	touch "$T/notes"
+}
+begin() { "$bin" "$1" 2>/dev/null & pid=$!; }
+finish() { wait_for "test -e $T/ready"; "$bin" "${1:-stop}"; wait $pid; code=$?; }
+drag() {
+	sleep 0.2
+	xdotool mousemove "$1" "$2" mousedown 1
+	sleep 0.05
+	xdotool mousemove "$3" "$4"
+	sleep 0.05
+	xdotool mouseup 1
+}
+
+wait_for "xdotool getmouselocation" || { echo "no test display"; exit 1; }
+xterm -bw 0 -fn fixed -geometry 40x10+300+200 -e sleep 100 2>/dev/null &
+xt=$!
+wait_for "xdotool search --class xterm"
+win=$(xdotool search --class xterm | tail -1)
+sleep 0.2
+eval "$(xwininfo -id "$win" | awk '/Absolute upper-left X/{print "X="$NF} /Absolute upper-left Y/{print "Y="$NF} /Width:/{print "WIDTH="$NF} /Height:/{print "HEIGHT="$NF}')"
+
+reset; begin full; finish
+check "full names a monitor" 'grep -q -- "-w screen" "$T/args"'
+check "full saves one mp4" '[ "$(ls "$HOME/videos" | grep -c "^rec_.*mp4$")" = 1 ]'
+check "full exits 0 and notifies" '[ $code = 0 ] && grep -q "recording saved" "$T/notes"'
+check "start message comes first with a timeout" 'head -1 "$T/notes" | grep -q -- "-t 20 -- recording starts now super + ctrl + s to stop"'
+check "audio passed" 'grep -q -- "-a default_output" "$T/args"'
+
+reset; begin select; drag 100 100 300 251; finish
+check "drag gives region with even size" 'grep -q -- "-w 200x152+100+100" "$T/args"'
+reset; begin select; drag 300 251 100 100; finish
+check "reverse drag gives same region" 'grep -q -- "-w 200x152+100+100" "$T/args"'
+reset; begin select; drag $((X + 20)) $((Y + 20)) $((X + 20)) $((Y + 20)); finish
+check "click gives a window id" 'grep -qE -- "-w [0-9]+ -f" "$T/args"'
+reset; begin area; drag $((X + 20)) $((Y + 20)) $((X + 20)) $((Y + 20)); finish
+check "area gives window geometry" 'grep -q -- "-w $((WIDTH / 2 * 2))x$((HEIGHT / 2 * 2))+$X+$Y" "$T/args"'
+reset; begin select; sleep 0.2; xdotool key Escape; wait $pid; code=$?
+check "escape cancels" '[ $code = 0 ] && [ ! -e "$T/args" ]'
+reset; begin select; sleep 0.2; xdotool click 3; wait $pid
+check "right click cancels" '[ ! -e "$T/args" ]'
+reset; begin select; drag 900 600 900 600; wait $pid; code=$?
+check "click on empty root reports it" '[ $code = 1 ] && grep -q "no window" "$T/notes"'
+
+reset; begin full; finish full
+check "same mode again stops" '[ $code = 0 ] && [ "$(ls "$HOME/videos" | wc -l)" = 1 ]'
+reset; begin full; wait_for "test -e $T/ready"; "$bin" pause; wait_for "test -e $T/pause"; finish
+check "pause reaches recorder and it still saves" '[ -e "$T/pause" ] && [ $code = 0 ]'
+reset; "$bin" stop 2>/dev/null; code=$?
+check "stop when idle fails" '[ $code = 1 ]'
+reset; echo 999999 > "$XDG_RUNTIME_DIR/rec.lock"; begin full; finish
+check "stale lock ignored" '[ $code = 0 ]'
+reset; echo fail > "$T/behave"; begin full; wait $pid; code=$?
+check "failure reports the reason" '[ $code = 1 ] && grep -q "fake failure" "$T/notes"'
+reset; echo early > "$T/behave"; begin full; wait $pid
+check "early end keeps the file" 'grep -q "ended early" "$T/notes" && grep -q "recording saved" "$T/notes"'
+reset; begin full; wait_for "test -e $T/ready"; kill -9 $pid; wait_for "ls $HOME/videos/*.mp4"
+check "killing rec still finishes the file" 'ls "$HOME"/videos/*.mp4 >/dev/null 2>&1'
+
+reset; echo 0 > "$T/pick"; begin full; finish
+check "choosing play opens the saved file" '[ "$(cat "$T/played")" = "$(ls "$HOME"/videos/*.mp4)" ]'
+reset; echo 99 > "$T/pick"; begin full; finish
+check "unknown choice does nothing" '[ $code = 0 ] && [ ! -e "$T/played" ]'
+reset; touch "$T/hold"; begin full; first=$pid; wait_for "test -e $T/ready"; "$bin" stop
+wait_for "grep -q 'recording saved' $T/notes"; rm "$T/ready"; begin full; wait_for "test -e $T/ready"
+check "a new recording can start while the menu is open" '[ -e "$T/ready" ] && kill -0 $first'
+rm "$T/hold"; finish; wait $first
+
+reset; begin full; wait_for "test -e $T/ready"; "$bin" pause; wait_for "grep -q ^paused $T/run/rec.state"
+check "state file says paused" 'grep -qE "^paused [0-9]+ [0-9]+$" "$T/run/rec.state"'
+"$bin" pause; wait_for "grep -q ^running $T/run/rec.state"
+check "state file says running again" 'grep -qE "^running [0-9]+ [0-9]{10}$" "$T/run/rec.state"'
+finish
+check "state file is removed at the end" '[ ! -e "$T/run/rec.state" ]'
+sed -i 's/startdelay *=.*/startdelay = 1500;/' "$T/src/config.h"; make -s -C "$T/src" rec
+reset; begin full; wait_for "grep -q 'starts now' $T/notes"; "$bin" stop; wait $pid; code=$?
+check "stop during the countdown cancels and says so" '[ $code = 0 ] && [ ! -e "$T/args" ] && grep -q "recording cancelled" "$T/notes"'
+
+echo "$fails failed"
+[ $fails = 0 ]

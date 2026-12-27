@@ -1,0 +1,64 @@
+# rec: design
+
+## Intent
+
+Record the screen on dwm with one key press: pick a target, record, press again to stop. No menus and no overlay. Customize it by editing `config.h` and rebuilding.
+
+## Approaches considered
+
+1. **Small layer over the stock gpu-screen-recorder package (chosen).** Keeps normal pacman updates and leaves capture, encoding and audio to a tool that already works.
+2. **Patched gpu-screen-recorder.** Reaches deeper problems, but must be rebuilt and patches can break on each release. Only for a bug the layer cannot solve.
+
+## Commands
+
+1. `rec select`: crosshair. Drag to record a region, click to record that window. Escape or right click cancels.
+2. `rec area`: click a window to record the screen area it occupies. The area does not follow the window.
+3. `rec full`: record the monitor under the pointer.
+4. `rec pause`: pause or resume.
+5. `rec stop`: stop and save.
+
+Running `select`, `area` or `full` while a recording is active stops and saves it.
+
+## Behavior
+
+1. Files go to `~/videos/rec_DATE_TIME.mp4`.
+2. A notification appears when a file is saved, and when a recording fails, with the reason.
+3. Only one recording runs at a time. A lock in `$XDG_RUNTIME_DIR` holds the process id of the running `rec`, which passes signals on to the recorder. A stale lock is ignored.
+4. Before recording, a notification says how to stop. Recording begins after it has closed, so it stays out of the video.
+5. The saved notification offers actions from `config.h`. The lock is released first, so a new recording can start while it is open.
+6. `rec` starts gpu-screen-recorder directly without a shell, waits for it, and stops it with SIGINT so the file is always finished properly.
+
+## config.h
+
+Output folder, file name format, frame rate, quality, container, audio sources, cursor on or off, selection border color and width, minimum drag size, notification command, and extra recorder arguments. Desktop audio is on and the microphone is off by default.
+
+## Files
+
+`rec.c`, `popups.c`, `config.def.h`, `config.mk`, `Makefile`, `README.md`. C with Xlib and Xrandr, which are already installed. Selection is built in, so slop is not needed.
+
+## Desktop integration
+
+1. sxhkd: `super + shift + r` for select, `super + ctrl + r` for full, `super + ctrl + shift + r` for area, `super + ctrl + p` for pause, `super + ctrl + s` for stop. `super + r` is already used by `remote` and stays as it is.
+2. dwmblocks: add `gpu-screen-reco` (the process name as Linux shortens it) to the list in the existing `recording` script, so the current REC timer works.
+
+## Non goals
+
+Editing, GIF export, streaming, webcam, Wayland, and a graphical interface.
+
+## Popups
+
+`popups.c` is a gpu-screen-recorder plugin loaded in window mode. A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program connection. Its live contents are drawn over the frame at the matching position and scale, with the mouse on top.
+
+## Pause state
+
+`$XDG_RUNTIME_DIR/rec.state` holds `running PID START` or `paused PID SECONDS`. The status bar reads it to hold the timer while paused.
+
+## Known limits
+
+1. The part of a popup outside the window is cut off.
+2. When a recorded window is resized, the video keeps its original size and the content is scaled to fit.
+3. The plugin interface is at version 0.1 upstream, so a recorder update may require a rebuild.
+
+## Checks
+
+Automated: argument building, file naming, lock handling, and stop behavior against a fake recorder. Real: record each mode with a moving test window and verify size, duration and content.

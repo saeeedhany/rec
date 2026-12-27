@@ -1,0 +1,756 @@
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/prctl.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
+#include <X11/cursorfont.h>
+#include <X11/extensions/Xrandr.h>
+#include <X11/keysym.h>
+
+typedef struct {
+	const char *label;
+	const char *cmd;
+} Action;
+
+#include "config.h"
+
+#define LEN(a) (sizeof(a) / sizeof((a)[0]))
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define MAXARGS 128
+
+typedef struct {
+	int x, y, w, h;
+} Rect;
+
+typedef struct {
+	char what[128];
+	Window window;
+} Target;
+
+typedef struct {
+	const char *name;
+	int (*pick)(Target *);
+} Mode;
+
+static int pickselect(Target *t);
+static int pickarea(Target *t);
+static int pickfull(Target *t);
+
+static const Mode modes[] = {
+	{ "select", pickselect },
+	{ "area",   pickarea },
+	{ "full",   pickfull },
+};
+
+static Display *dpy;
+static Window root;
+static sigset_t sigs;
+static int lockfd = -1;
+static char lockpath[PATH_MAX], logpath[PATH_MAX], statepath[PATH_MAX];
+
+static pid_t
+spawn(const char **argv)
+{
+	pid_t pid = fork();
+
+	if (pid == 0) {
+		sigprocmask(SIG_UNBLOCK, &sigs, NULL);
+		execvp(argv[0], (char **)argv);
+		_exit(127);
+	}
+	return pid;
+}
+
+static void
+notifyfor(const char *ms, const char *title, const char *body)
+{
+	const char *argv[MAXARGS];
+	size_t n = 0, i;
+	pid_t pid;
+
+	fprintf(stderr, "rec: %s: %s\n", title, body);
+	if (!notifycmd[0])
+		return;
+	for (i = 0; notifycmd[i] && n < MAXARGS - 6; i++)
+		argv[n++] = notifycmd[i];
+	if (ms) {
+		argv[n++] = "-t";
+		argv[n++] = ms;
+	}
+	argv[n++] = "--";
+	argv[n++] = title;
+	argv[n++] = body;
+	argv[n] = NULL;
+	if ((pid = spawn(argv)) > 0)
+		while (waitpid(pid, NULL, 0) < 0 && errno == EINTR);
+}
+
+static void
+notify(const char *title, const char *body)
+{
+	notifyfor(NULL, title, body);
+}
+
+static void
+die(const char *fmt, ...)
+{
+	char buf[1024];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	notify("recording failed", buf);
+	exit(1);
+}
+
+static void
+format(char *buf, size_t size, const char *fmt, ...)
+{
+	va_list ap;
+	int n;
+
+	va_start(ap, fmt);
+	n = vsnprintf(buf, size, fmt, ap);
+	va_end(ap);
+	if (n < 0 || (size_t)n >= size)
+		die("text too long");
+}
+
+static void
+opendisplay(void)
+{
+	if (!(dpy = XOpenDisplay(NULL)))
+		die("cannot open display");
+	root = DefaultRootWindow(dpy);
+}
+
+static void
+grab(void)
+{
+	struct timespec ts = { 0, 10000000 };
+	Cursor cross = XCreateFontCursor(dpy, XC_crosshair);
+	int i, ptr = 0, kbd = 0;
+
+	for (i = 0; i < 100 && !(ptr && kbd); i++) {
+		if (!ptr)
+			ptr = XGrabPointer(dpy, root, False,
+				ButtonPressMask | ButtonReleaseMask | PointerMotionMask,
+				GrabModeAsync, GrabModeAsync, None, cross,
+				CurrentTime) == GrabSuccess;
+		if (!kbd)
+			kbd = XGrabKeyboard(dpy, root, False, GrabModeAsync,
+				GrabModeAsync, CurrentTime) == GrabSuccess;
+		if (!(ptr && kbd))
+			nanosleep(&ts, NULL);
+	}
+	if (!(ptr && kbd))
+		die("cannot grab the pointer and keyboard");
+}
+
+static void
+ungrab(void)
+{
+	XUngrabPointer(dpy, CurrentTime);
+	XUngrabKeyboard(dpy, CurrentTime);
+	XSync(dpy, False);
+}
+
+static void
+makeborder(Window *b)
+{
+	XSetWindowAttributes wa = { 0 };
+	XColor c, exact;
+	int i, scr = DefaultScreen(dpy);
+
+	wa.override_redirect = True;
+	wa.background_pixel = WhitePixel(dpy, scr);
+	if (XAllocNamedColor(dpy, DefaultColormap(dpy, scr), bordercolor, &c, &exact))
+		wa.background_pixel = c.pixel;
+	for (i = 0; i < 4; i++)
+		b[i] = XCreateWindow(dpy, root, 0, 0, 1, 1, 0, CopyFromParent,
+			InputOutput, CopyFromParent,
+			CWOverrideRedirect | CWBackPixel, &wa);
+}
+
+static void
+drawborder(Window *b, Rect r)
+{
+	int i, bw = MAX(borderwidth, 1);
+
+	XMoveResizeWindow(dpy, b[0], r.x - bw, r.y - bw, r.w + 2 * bw, bw);
+	XMoveResizeWindow(dpy, b[1], r.x - bw, r.y + r.h, r.w + 2 * bw, bw);
+	XMoveResizeWindow(dpy, b[2], r.x - bw, r.y, bw, r.h);
+	XMoveResizeWindow(dpy, b[3], r.x + r.w, r.y, bw, r.h);
+	for (i = 0; i < 4; i++)
+		XMapRaised(dpy, b[i]);
+	XFlush(dpy);
+}
+
+static int
+pickpoint(int drag, Rect *r)
+{
+	XEvent ev, next;
+	Window border[4];
+	int i, down = 0, done = 0, ok = 0, moved = 0, sx = 0, sy = 0;
+
+	grab();
+	makeborder(border);
+	while (!done && !XNextEvent(dpy, &ev)) {
+		switch (ev.type) {
+		case KeyPress:
+			if (XLookupKeysym(&ev.xkey, 0) == XK_Escape)
+				done = 1;
+			break;
+		case ButtonPress:
+			if (ev.xbutton.button == Button1) {
+				down = 1;
+				sx = ev.xbutton.x_root;
+				sy = ev.xbutton.y_root;
+			} else if (ev.xbutton.button == Button3) {
+				done = 1;
+			}
+			break;
+		case MotionNotify:
+			while (XCheckTypedEvent(dpy, MotionNotify, &next))
+				ev = next;
+			if (!down || !drag)
+				break;
+			r->x = MIN(sx, ev.xmotion.x_root);
+			r->y = MIN(sy, ev.xmotion.y_root);
+			r->w = abs(ev.xmotion.x_root - sx) + 1;
+			r->h = abs(ev.xmotion.y_root - sy) + 1;
+			if (moved || MAX(r->w, r->h) > mindrag) {
+				moved = 1;
+				drawborder(border, *r);
+			}
+			break;
+		case ButtonRelease:
+			if (ev.xbutton.button != Button1 || !down)
+				break;
+			r->x = MIN(sx, ev.xbutton.x_root);
+			r->y = MIN(sy, ev.xbutton.y_root);
+			r->w = abs(ev.xbutton.x_root - sx) + 1;
+			r->h = abs(ev.xbutton.y_root - sy) + 1;
+			if (!drag || MAX(r->w, r->h) <= mindrag) {
+				r->x = sx;
+				r->y = sy;
+				r->w = r->h = 0;
+			}
+			done = ok = 1;
+			break;
+		}
+	}
+	for (i = 0; i < 4; i++)
+		XDestroyWindow(dpy, border[i]);
+	ungrab();
+	return ok;
+}
+
+static int
+isclient(Window w)
+{
+	Atom type, state = XInternAtom(dpy, "WM_STATE", False);
+	unsigned long n, left;
+	unsigned char *data = NULL;
+	int fmt;
+
+	if (XGetWindowProperty(dpy, w, state, 0, 0, False, AnyPropertyType,
+			&type, &fmt, &n, &left, &data) != Success)
+		return 0;
+	if (data)
+		XFree(data);
+	return type != None;
+}
+
+static Window
+findclient(Window w)
+{
+	Window r, p, found = None, *kids = NULL;
+	unsigned int i, n = 0;
+
+	if (isclient(w))
+		return w;
+	if (!XQueryTree(dpy, w, &r, &p, &kids, &n))
+		return None;
+	for (i = n; i > 0 && !found; i--)
+		found = findclient(kids[i - 1]);
+	if (kids)
+		XFree(kids);
+	return found;
+}
+
+static Window
+windowat(int x, int y)
+{
+	Window kid = None, client;
+	int dx, dy;
+
+	XTranslateCoordinates(dpy, root, root, x, y, &dx, &dy, &kid);
+	if (kid == None)
+		die("no window at that spot");
+	client = findclient(kid);
+	return client ? client : kid;
+}
+
+static void
+setregion(Target *t, Rect r)
+{
+	int sw = DisplayWidth(dpy, DefaultScreen(dpy));
+	int sh = DisplayHeight(dpy, DefaultScreen(dpy));
+	int x = MAX(r.x, 0), y = MAX(r.y, 0);
+	int w = (MIN(r.x + r.w, sw) - x) & ~1;
+	int h = (MIN(r.y + r.h, sh) - y) & ~1;
+
+	if (w < 2 || h < 2)
+		die("that area is too small");
+	format(t->what, sizeof(t->what), "%dx%d+%d+%d", w, h, x, y);
+}
+
+static int
+pickselect(Target *t)
+{
+	Rect r;
+
+	if (!pickpoint(1, &r))
+		return 0;
+	if (r.w)
+		setregion(t, r);
+	else
+		t->window = windowat(r.x, r.y);
+	if (t->window)
+		format(t->what, sizeof(t->what), "%lu", t->window);
+	return 1;
+}
+
+static int
+pickarea(Target *t)
+{
+	XWindowAttributes wa;
+	Window w, kid;
+	Rect r;
+
+	if (!pickpoint(0, &r))
+		return 0;
+	w = windowat(r.x, r.y);
+	if (!XGetWindowAttributes(dpy, w, &wa))
+		die("that window is gone");
+	XTranslateCoordinates(dpy, w, root, 0, 0, &r.x, &r.y, &kid);
+	r.w = wa.width;
+	r.h = wa.height;
+	setregion(t, r);
+	return 1;
+}
+
+static int
+pickfull(Target *t)
+{
+	XRRMonitorInfo *m;
+	Window r, kid;
+	unsigned int mask;
+	int i, n = 0, x, y, wx, wy, cur = 0;
+	char *name;
+
+	XQueryPointer(dpy, root, &r, &kid, &x, &y, &wx, &wy, &mask);
+	m = XRRGetMonitors(dpy, root, True, &n);
+	if (!m || n < 1)
+		die("no monitor found");
+	for (i = 0; i < n; i++)
+		if (x >= m[i].x && x < m[i].x + m[i].width &&
+		    y >= m[i].y && y < m[i].y + m[i].height)
+			cur = i;
+	name = XGetAtomName(dpy, m[cur].name);
+	format(t->what, sizeof(t->what), "%s", name);
+	XFree(name);
+	XRRFreeMonitors(m);
+	return 1;
+}
+
+static void
+makedirs(const char *path)
+{
+	char buf[PATH_MAX], *p;
+
+	format(buf, sizeof(buf), "%s", path);
+	for (p = buf + 1; *p; p++) {
+		if (*p != '/')
+			continue;
+		*p = '\0';
+		mkdir(buf, 0755);
+		*p = '/';
+	}
+	if (mkdir(buf, 0755) < 0 && errno != EEXIST)
+		die("cannot create %s: %s", buf, strerror(errno));
+}
+
+static void
+makename(char *buf, size_t size)
+{
+	char dir[PATH_MAX], stamp[256];
+	const char *home = getenv("HOME");
+	time_t now = time(NULL);
+	int i;
+
+	if (!strncmp(outdir, "~/", 2) && home)
+		format(dir, sizeof(dir), "%s/%s", home, outdir + 2);
+	else
+		format(dir, sizeof(dir), "%s", outdir);
+	makedirs(dir);
+	if (!strftime(stamp, sizeof(stamp), nameformat, localtime(&now)))
+		die("bad nameformat");
+	format(buf, size, "%s/%s.%s", dir, stamp, container);
+	for (i = 2; !access(buf, F_OK); i++)
+		format(buf, size, "%s/%s_%d.%s", dir, stamp, i, container);
+}
+
+static void
+setpaths(void)
+{
+	const char *dir = getenv("XDG_RUNTIME_DIR");
+
+	if (!dir || !*dir)
+		die("XDG_RUNTIME_DIR is not set");
+	format(lockpath, sizeof(lockpath), "%s/rec.lock", dir);
+	format(logpath, sizeof(logpath), "%s/rec.log", dir);
+	format(statepath, sizeof(statepath), "%s/rec.state", dir);
+}
+
+static int
+lock(pid_t *owner)
+{
+	char buf[32] = "";
+	int fd, busy;
+
+	*owner = 0;
+	if ((fd = open(lockpath, O_RDWR | O_CREAT | O_CLOEXEC, 0600)) < 0)
+		die("cannot open %s: %s", lockpath, strerror(errno));
+	busy = flock(fd, LOCK_EX | LOCK_NB) < 0;
+	if (busy) {
+		if (errno != EWOULDBLOCK)
+			die("cannot lock %s: %s", lockpath, strerror(errno));
+		if (read(fd, buf, sizeof(buf) - 1) > 0)
+			*owner = atoi(buf);
+		close(fd);
+		return -1;
+	}
+	if (ftruncate(fd, 0) < 0 || dprintf(fd, "%d\n", (int)getpid()) < 0)
+		die("cannot write %s: %s", lockpath, strerror(errno));
+	return fd;
+}
+
+static void
+writestate(const char *state, pid_t pid, long value)
+{
+	FILE *f = fopen(statepath, "w");
+
+	if (!f)
+		return;
+	fprintf(f, "%s %d %ld\n", state, (int)pid, value);
+	fclose(f);
+}
+
+static void
+lasterror(char *buf, size_t size)
+{
+	char line[512];
+	FILE *f = fopen(logpath, "r");
+	int found = 0;
+
+	format(buf, size, "%s stopped unexpectedly", recorder);
+	if (!f)
+		return;
+	while (fgets(line, sizeof(line), f)) {
+		line[strcspn(line, "\n")] = '\0';
+		if (strstr(line, "error")) {
+			format(buf, size, "%s", line);
+			found = 1;
+		} else if (!found && *line) {
+			format(buf, size, "%s", line);
+		}
+	}
+	fclose(f);
+}
+
+static int
+choose(const char *file)
+{
+	const char *argv[MAXARGS];
+	char ms[32], buf[32] = "", names[LEN(actions)][128], *end;
+	size_t n = 0, i;
+	ssize_t len;
+	long pick;
+	pid_t pid;
+	int fd[2];
+
+	for (i = 0; notifycmd[i] && n < MAXARGS / 2; i++)
+		argv[n++] = notifycmd[i];
+	format(ms, sizeof(ms), "%d", menudelay);
+	argv[n++] = "-t";
+	argv[n++] = ms;
+	for (i = 0; i < LEN(actions) && actions[i].label && n < MAXARGS - 6; i++) {
+		argv[n++] = "-A";
+		format(names[i], sizeof(names[i]), "%zu=%s", i, actions[i].label);
+		argv[n++] = names[i];
+	}
+	argv[n++] = "--";
+	argv[n++] = "recording saved";
+	argv[n++] = file;
+	argv[n] = NULL;
+	if (pipe(fd) < 0)
+		return -1;
+	if ((pid = fork()) == 0) {
+		dup2(fd[1], STDOUT_FILENO);
+		close(fd[0]);
+		close(fd[1]);
+		execvp(argv[0], (char **)argv);
+		_exit(127);
+	}
+	close(fd[1]);
+	while ((len = read(fd[0], buf, sizeof(buf) - 1)) < 0 && errno == EINTR);
+	close(fd[0]);
+	if (pid > 0)
+		while (waitpid(pid, NULL, 0) < 0 && errno == EINTR);
+	if (len <= 0)
+		return -1;
+	pick = strtol(buf, &end, 10);
+	return end != buf && pick >= 0 && (size_t)pick < i ? (int)pick : -1;
+}
+
+static void
+offer(const char *file)
+{
+	int pick;
+
+	close(lockfd);
+	sigprocmask(SIG_UNBLOCK, &sigs, NULL);
+	if (!notifycmd[0] || !actions[0].label) {
+		notify("recording saved", file);
+		return;
+	}
+	fprintf(stderr, "rec: recording saved: %s\n", file);
+	if ((pick = choose(file)) < 0)
+		return;
+	execl("/bin/sh", "sh", "-c", actions[pick].cmd, "rec", file, (char *)NULL);
+	die("cannot run %s", actions[pick].label);
+}
+
+static int
+announce(void)
+{
+	struct timespec now, end;
+	char ms[32];
+	int sig, wait = startdelay + fadedelay;
+
+	if (startdelay <= 0 || !notifycmd[0])
+		return 1;
+	format(ms, sizeof(ms), "%d", startdelay);
+	notifyfor(ms, "recording starts now", starttext);
+	clock_gettime(CLOCK_MONOTONIC, &end);
+	end.tv_sec += wait / 1000;
+	end.tv_nsec += wait % 1000 * 1000000L;
+	for (;;) {
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		now.tv_sec = end.tv_sec - now.tv_sec;
+		now.tv_nsec = end.tv_nsec - now.tv_nsec;
+		while (now.tv_nsec < 0) {
+			now.tv_nsec += 1000000000L;
+			now.tv_sec--;
+		}
+		while (now.tv_nsec >= 1000000000L) {
+			now.tv_nsec -= 1000000000L;
+			now.tv_sec++;
+		}
+		if (now.tv_sec < 0)
+			return 1;
+		sig = sigtimedwait(&sigs, NULL, &now);
+		if (sig == SIGINT || sig == SIGTERM || sig == SIGHUP) {
+			notify("recording cancelled", "stopped before it started");
+			return 0;
+		}
+	}
+}
+
+static int
+supervise(pid_t pid)
+{
+	time_t begin = time(NULL), elapsed = 0;
+	int status = 0, paused = 0, sig;
+
+	writestate("running", pid, begin);
+	while (waitpid(pid, &status, WNOHANG) != pid) {
+		if ((sig = sigwaitinfo(&sigs, NULL)) < 0 || sig == SIGCHLD)
+			continue;
+		if (sig != SIGUSR2) {
+			kill(pid, SIGINT);
+			continue;
+		}
+		kill(pid, SIGUSR2);
+		paused = !paused;
+		if (paused) {
+			elapsed = time(NULL) - begin;
+			writestate("paused", pid, elapsed);
+		} else {
+			begin = time(NULL) - elapsed;
+			writestate("running", pid, begin);
+		}
+	}
+	unlink(statepath);
+	return status;
+}
+
+static int
+record(const Target *t)
+{
+	const char *argv[MAXARGS];
+	char file[PATH_MAX], why[1024];
+	struct stat st;
+	pid_t pid, self = getpid();
+	size_t n = 0, i;
+	int fd, status = 0, saved;
+
+	makename(file, sizeof(file));
+	argv[n++] = recorder;
+	argv[n++] = "-w";
+	argv[n++] = t->what;
+	argv[n++] = "-f";
+	argv[n++] = framerate;
+	argv[n++] = "-q";
+	argv[n++] = quality;
+	argv[n++] = "-cursor";
+	argv[n++] = cursor;
+	argv[n++] = "-c";
+	argv[n++] = container;
+	argv[n++] = "-v";
+	argv[n++] = "no";
+	if (popups && t->window && !access(PLUGIN, R_OK)) {
+		setenv("REC_WINDOW", t->what, 1);
+		setenv("REC_CURSOR", cursor, 1);
+		argv[n++] = "-p";
+		argv[n++] = PLUGIN;
+	}
+	for (i = 0; audio[i] && n < MAXARGS - 5; i++) {
+		argv[n++] = "-a";
+		argv[n++] = audio[i];
+	}
+	for (i = 0; extraargs[i] && n < MAXARGS - 3; i++)
+		argv[n++] = extraargs[i];
+	argv[n++] = "-o";
+	argv[n++] = file;
+	argv[n] = NULL;
+
+	if ((pid = fork()) < 0)
+		die("cannot fork: %s", strerror(errno));
+	if (pid == 0) {
+		prctl(PR_SET_PDEATHSIG, SIGINT);
+		if (getppid() != self)
+			_exit(1);
+		if ((fd = open(logpath, O_WRONLY | O_CREAT | O_TRUNC, 0600)) >= 0) {
+			dup2(fd, STDOUT_FILENO);
+			dup2(fd, STDERR_FILENO);
+			close(fd);
+		}
+		sigprocmask(SIG_UNBLOCK, &sigs, NULL);
+		execvp(argv[0], (char **)argv);
+		fprintf(stderr, "error: cannot run %s: %s\n", argv[0], strerror(errno));
+		_exit(127);
+	}
+	status = supervise(pid);
+
+	saved = !stat(file, &st) && st.st_size > 0;
+	if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && saved) {
+		offer(file);
+		return 0;
+	}
+	if (WIFSIGNALED(status) && WTERMSIG(status) == SIGINT && !saved) {
+		notify("recording cancelled", "stopped before it started");
+		return 0;
+	}
+	if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+		format(why, sizeof(why), "the finished file is missing: %s", file);
+	else
+		lasterror(why, sizeof(why));
+	if (saved) {
+		notify("recording ended early", why);
+		offer(file);
+	} else {
+		notify("recording failed", why);
+	}
+	return 1;
+}
+
+static int
+tell(int sig)
+{
+	pid_t owner;
+	int fd = lock(&owner);
+
+	if (fd >= 0) {
+		close(fd);
+		fputs("rec: nothing is recording\n", stderr);
+		return 1;
+	}
+	return owner > 0 && !kill(owner, sig) ? 0 : 1;
+}
+
+static int
+start(const Mode *m)
+{
+	Target t = { 0 };
+	pid_t owner;
+
+	if ((lockfd = lock(&owner)) < 0)
+		return owner > 0 && !kill(owner, SIGINT) ? 0 : 1;
+	signal(SIGINT, SIG_DFL);
+	signal(SIGUSR2, SIG_IGN);
+	opendisplay();
+	if (!m->pick(&t))
+		return 0;
+	XCloseDisplay(dpy);
+	sigprocmask(SIG_BLOCK, &sigs, NULL);
+	signal(SIGUSR2, SIG_DFL);
+	if (!announce())
+		return 0;
+	return record(&t);
+}
+
+int
+main(int argc, char *argv[])
+{
+	size_t i;
+
+	sigemptyset(&sigs);
+	sigaddset(&sigs, SIGINT);
+	sigaddset(&sigs, SIGTERM);
+	sigaddset(&sigs, SIGHUP);
+	sigaddset(&sigs, SIGUSR2);
+	sigaddset(&sigs, SIGCHLD);
+	if (argc == 2) {
+		if (!strcmp(argv[1], "-v")) {
+			puts("rec " VERSION);
+			return 0;
+		}
+		setpaths();
+		if (!strcmp(argv[1], "stop"))
+			return tell(SIGINT);
+		if (!strcmp(argv[1], "pause"))
+			return tell(SIGUSR2);
+		for (i = 0; i < LEN(modes); i++)
+			if (!strcmp(argv[1], modes[i].name))
+				return start(&modes[i]);
+	}
+	fputs("usage: rec select|area|full|pause|stop|-v\n", stderr);
+	return 2;
+}
