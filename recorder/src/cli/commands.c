@@ -2,7 +2,6 @@
 #include "../../include/recorder/windowing.h"
 #include "../../include/recorder/codec_select.h"
 #include "../../include/recorder/error.h"
-#include "../../include/capture/v4l2.h"
 #include "../../include/window/window.h"
 #include "../../include/sound.h"
 #include "../../include/utils.h"
@@ -190,11 +189,6 @@ static void output_monitor_info(const gsr_monitor *monitor, void *userdata) {
     ++options->num_monitors;
 }
 
-static void camera_query_callback(const char *path, const gsr_capture_v4l2_supported_setup *setup, void *userdata) {
-    (void)userdata;
-    printf("%s|%ux%u@%uhz|%s\n", path, setup->resolution.width, setup->resolution.height, gsr_capture_v4l2_framerate_to_number(setup->framerate), gsr_capture_v4l2_pixfmt_to_string(setup->pixfmt));
-}
-
 static int list_monitors(const gsr_window *window) {
     capture_options_callback options;
     options.window = window;
@@ -217,8 +211,6 @@ static void list_supported_capture_options(const gsr_window *window) {
     const int num_monitors = list_monitors(window);
     if(num_monitors > 0)
         puts("region");
-
-    gsr_capture_v4l2_list_devices(camera_query_callback, NULL);
 
 #ifdef GSR_PORTAL
     // Desktop portal capture on x11 doesn't seem to be hardware accelerated
@@ -328,14 +320,6 @@ int list_application_audio_command(void *userdata) {
         }
     }
 #endif
-
-    fflush(stdout);
-    return 0;
-}
-
-int list_v4l2_devices(void *userdata) {
-    (void)userdata;
-    gsr_capture_v4l2_list_devices(camera_query_callback, NULL);
 
     fflush(stdout);
     return 0;

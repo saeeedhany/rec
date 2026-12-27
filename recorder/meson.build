@@ -15,7 +15,6 @@ src = [
     'src/capture/popups.c',
     'src/capture/ximage.c',
     'src/capture/kms.c',
-    'src/capture/v4l2.c',
     'src/encoder/encoder.c',
     'src/encoder/video/video.c',
     'src/encoder/video/nvenc.c',

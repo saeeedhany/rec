@@ -912,7 +912,7 @@ int gsr_recorder_run(gsr_recorder *self) {
     self->hdr = video_codec_is_hdr(self->settings.video_codec);
 
     memset(&self->damage, 0, sizeof(self->damage));
-    if(self->settings.framerate_mode == GSR_FRAMERATE_MODE_CONTENT && gsr_capture_sources_has_damage_tracked_target(self->capture_sources)) {
+    if(self->settings.framerate_mode == GSR_FRAMERATE_MODE_CONTENT && self->capture_sources->num_items > 0) {
         if(gsr_window_get_display_server(self->window) == GSR_DISPLAY_SERVER_X11) {
             gsr_damage_init(&self->damage, self->egl, &self->capture_deps->x11_cursor, self->settings.record_cursor);
             self->use_damage_tracking = true;

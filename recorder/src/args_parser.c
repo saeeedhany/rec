@@ -200,14 +200,14 @@ static double args_get_double_by_key(Arg *args, int num_args, const char *key, d
 static void usage(void) {
     const bool inside_flatpak = getenv("FLATPAK_ID") != NULL;
     const char *program_name = inside_flatpak ? "flatpak run --command=gpu-screen-recorder com.dec05eba.gpu_screen_recorder" : "gpu-screen-recorder";
-    printf("usage: %s [-w <window_id|monitor|focused|portal|region|v4l2_device_path>] [-c <container_format>] [-s WxH] [-region WxH+X+Y] [-f <fps>] [-a <audio_input>] "
+    printf("usage: %s [-w <window_id|monitor|focused|portal|region>] [-c <container_format>] [-s WxH] [-region WxH+X+Y] [-f <fps>] [-a <audio_input>] "
            "[-q <quality>] [-r <replay_buffer_size_sec>] [-replay-storage ram|disk] [-restart-replay-on-save yes|no] "
            "[-k h264|hevc|av1|vp8|vp9|hevc_hdr|av1_hdr|hevc_10bit|av1_10bit] [-ac aac|opus|flac|mp3] [-ab <bitrate>] [-fm cfr|vfr|content] "
            "[-bm auto|qp|vbr|cbr] [-cr limited|full] [-pixfmt yuv420|yuv444] [-tune performance|quality] [-df yes|no] [-sc <script_path>] [-p <plugin_path>] "
            "[-cursor yes|no] [-popups yes|no] [-mic yes|no] [-keyint <value>] [-restore-portal-session yes|no] [-portal-session-token-filepath filepath] [-encoder gpu|cpu] "
            "[-fallback-cpu-encoding yes|no] [-o <output_file>] [-ro <output_directory>] [-ffmpeg-opts <options>] [-ffmpeg-video-opts <options>] [-ffmpeg-audio-opts <options>] "
            " [-auth <token>] [--list-capture-options [card_path]] "
-           "[--list-monitors] [--list-audio-devices] [--list-application-audio] [--list-v4l2-devices] [-write-first-frame-ts yes|no] [-low-power yes|no] "
+           "[--list-monitors] [--list-audio-devices] [--list-application-audio] [-write-first-frame-ts yes|no] [-low-power yes|no] "
            "[-ipc <socket_path>] [-v yes|no] [-gl-debug yes|no] [-exclude-metadata yes|no] [--version] [-h|--help]\n", program_name);
 
     printf("\n");
@@ -530,11 +530,6 @@ args_parse_result args_parser_parse(args_parser *self, int argc, char **argv, co
 
     if(argc == 2 && strcmp(argv[1], "--list-application-audio") == 0) {
         *command_exit_code = arg_handlers->list_application_audio(userdata);
-        return ARGS_PARSE_RESULT_COMMAND_HANDLED;
-    }
-
-    if(argc == 2 && strcmp(argv[1], "--list-v4l2-devices") == 0) {
-        *command_exit_code = arg_handlers->list_v4l2_devices(userdata);
         return ARGS_PARSE_RESULT_COMMAND_HANDLED;
     }
 

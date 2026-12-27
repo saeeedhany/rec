@@ -99,7 +99,7 @@ When building GPU Screen Recorder with portal support (`-Dportal=true` meson opt
 ## Runtime dependencies
 * libglvnd (which provides libgl, libglx and libegl) is needed. Your system needs to support at least OpenGL ES 3.0 (released in 2012)
 * vulkan-icd-loader (which provides the runtime vulkan library. This is only needed if vulkan video encoding option is used)
-* libturbojpeg (aka libjpeg-turbo) is needed when capturing camera with mjpeg pixel format option, or for faster jpeg screenshots
+* libturbojpeg (aka libjpeg-turbo) is needed for faster jpeg screenshots
 
 There are also additional dependencies needed at runtime depending on your GPU vendor:
 
@@ -255,7 +255,6 @@ Note: this issue doesn't happen when you using the vulkan video encoding option 
 ## TEMPORARY ISSUES
 1) Videos are in variable framerate format. Use MPV to play such videos, otherwise you might experience stuttering in the video if you are using a buggy video player. You can try saving the video into a .mkv file instead as some software may have better support for .mkv files (such as kdenlive). You can use the "-fm cfr" option to to use constant framerate mode.
 2) FLAC audio codec is disabled at the moment because of temporary issues.
-3) Capturing webcam doesn't work on nvidia x11 when capturing a monitor at the same time.
 
 # Examples
 Look at the [scripts](https://git.dec05eba.com/gpu-screen-recorder/tree/scripts) directory for script examples. For example if you want to automatically save a recording/replay into a folder with the same name as the game you are recording.
@@ -348,9 +347,6 @@ This may be caused by buggy GPU drivers. Try recording with HEVC video codec ins
 Color gradients encode badly, especially with h264 video codec. You can increase the bitrate, for example by using `-bm cbr -q 30000` or by using hevc (`-k hevc`) and increasing the quality (`-q ultra`).
 ## My system stutters sometimes while recording on nvidia
 This is an nvidia power management driver bug which can happen when the system is idle. You can change the gpu power performance level to "performance" in nvidia settings to fix this.
-## Recording fails when using webcam on nvidia X11
-This is a known issue. The issue is that nvfbc which is used for screen capture only supports glx on older systems and glx is not compatible with the webcam capture method used in GPU Screen Recorder.
-This will be fixed in the future.
 ## Desktop portal capture doesn't work on Hyprland
 This is a hyprland bug. I fixed it in xdg-desktop-portal-hyprland in [2026-08-29](https://github.com/hyprwm/xdg-desktop-portal-hyprland/commit/ba31964ee42b56bcb0d3b78a64ead5d8a1c3c6f6). If your xdg-desktop-portal-hyprland doesn't have that fix yet you have to capture the monitor directly with `-w monitor` instead or use another Wayland compositor.
 ## The captured video is laggy when capturing with desktop portal on COSMIC/Wlroots (sway)

@@ -708,7 +708,6 @@ int main(int argc, char **argv) {
     arg_handlers.info = info_command;
     arg_handlers.list_audio_devices = list_audio_devices_command;
     arg_handlers.list_application_audio = list_application_audio_command;
-    arg_handlers.list_v4l2_devices = list_v4l2_devices;
     arg_handlers.list_capture_options = list_capture_options_command;
     arg_handlers.list_monitors = list_monitors_command;
 

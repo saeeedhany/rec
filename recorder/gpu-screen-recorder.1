@@ -4,7 +4,7 @@ gpu-screen-recorder \- The fastest screen recording tool for Linux
 .SH SYNOPSIS
 .B gpu-screen-recorder
 .B \-w
-.I window_id|monitor|focused|portal|region|v4l2_device_path
+.I window_id|monitor|focused|portal|region
 .RI [ options ]
 .B \-o
 .I output_file
@@ -19,8 +19,6 @@ gpu-screen-recorder \- The fastest screen recording tool for Linux
 .B \-\-list\-capture\-options
 |
 .B \-\-list\-monitors
-|
-.B \-\-list\-v4l2\-devices
 |
 .B \-\-list\-audio\-devices
 |
@@ -53,7 +51,7 @@ Minimal performance impact compared to traditional screen recorders
 .SH OPTIONS
 .SS Capture Options
 .TP
-.BI \-w " window_id|monitor|focused|portal|region|v4l2_device_path"
+.BI \-w " window_id|monitor|focused|portal|region"
 Specify what to record. This option is optional. When it's not used then
 .B \-a
 is required and only audio is recorded, for example:
@@ -89,14 +87,8 @@ Monitor name (e.g.,
 .BR DP\-1 )
 - Record specific monitor
 .IP \(bu 3
-V4L2 device path (e.g.,
-.BR /dev/video0 )
-- Record camera device (V4L2).
-
-Other applications can't use the camera when GPU Screen Recorder is using the camera and GPU Screen Recorder may not be able to use the camera if another application is already using the camera
-.IP \(bu 3
 Combine sources with | (e.g.,
-.BR "monitor:screen|v4l2:/dev/video0" )
+.BR "window:0x1200003|window:0x1400003" )
 .RE
 .PP
 Run
@@ -172,64 +164,6 @@ Set to
 by default
 .RE
 .PP
-These are the additional options available for camera (V4L2) sources (optional):
-.RS
-.IP \(bu 3
-.B pixfmt
-- The pixel format, should be either
-.BR "auto",
-.B yuyv
-or
-.BR "mjpeg".
-Set to
-.B auto
-by default
-.IP \(bu 3
-.B camera_fps
-- The camera fps. Has to match a camera fps returned in
-.B --info
-or
-.B --list-v4l2-devices
-for the device.
-
-A value of 0 means to use the best option available.
-.IP \(bu 3
-.B camera_width
-- The camera width in pixels. Has to match a camera width returned in
-.B --info
-or
-.B --list-v4l2-devices
-for the device.
-
-A value of 0 means to use the best option available.
-.IP \(bu 3
-.B camera_height
-- The camera height in pixels. Has to match a camera height returned in
-.B --info
-or
-.B --list-v4l2-devices
-for the device.
-
-A value of 0 means to use the best option available.
-.RE
-.PP
-When the size that the camera is drawn at in the video is known, which is when the camera source has the
-.B width
-and
-.B height
-options (for example
-.BR "/dev/video0;width=30%;height=30%" )
-or when
-.B -s
-is used, the smallest camera resolution that covers that size (with the closest aspect ratio) is used. This reduces cpu usage when the camera uses mjpeg.
-.B camera_width
-and
-.B camera_height
-are then only used if they are smaller than that resolution. Otherwise the highest camera resolution is used, or
-.B camera_width
-and
-.B camera_height
-if they are set.
 .TP
 .BI \-region " WxH+X+Y"
 Specify region to capture when using
@@ -511,13 +445,10 @@ or
 which is faster.
 .TP
 .B \-\-list\-capture\-options
-List available capture sources (window, monitors, portal, v4l2 device path).
+List available capture sources (window, monitors, portal).
 .TP
 .B \-\-list\-monitors
 List available monitors.
-.TP
-.B \-\-list\-v4l2\-devices
-List available cameras devices (V4L2).
 .TP
 .B \-\-list\-audio\-devices
 List available audio devices.
@@ -749,20 +680,6 @@ gpu-screen-recorder -w screen -c flv -a default_output -bm cbr -q 8000 -o "rtmp:
 .nf
 .RS
 gpu-screen-recorder -w screen -o screenshot.jpg
-.PP
-.RE
-.fi
-.B Record screen and camera:
-.nf
-.RS
-gpu-screen-recorder -w "screen|/dev/video0" -o video.mp4
-.PP
-.RE
-.fi
-.B Record screen and camera. The camera is located at the bottom right and flipped horizontally:
-.nf
-.RS
-gpu-screen-recorder -w "screen|/dev/video0;halign=end;valign=end;hflip=true;width=30%;height=30%" -o video.mp4
 .PP
 .RE
 .fi
