@@ -48,18 +48,20 @@ typedef struct {
 static int pickselect(Target *t);
 static int pickarea(Target *t);
 static int pickfull(Target *t);
+static int picklast(Target *t);
 
 static const Mode modes[] = {
 	{ "select", pickselect },
 	{ "area",   pickarea },
 	{ "full",   pickfull },
+	{ "last",   picklast },
 };
 
 static Display *dpy;
 static Window root;
 static sigset_t sigs;
 static int lockfd = -1;
-static char lockpath[PATH_MAX], logpath[PATH_MAX], statepath[PATH_MAX];
+static char lockpath[PATH_MAX], logpath[PATH_MAX], statepath[PATH_MAX], lastpath[PATH_MAX];
 
 static pid_t
 spawn(const char **argv)
@@ -130,9 +132,18 @@ format(char *buf, size_t size, const char *fmt, ...)
 		die("text too long");
 }
 
+static int
+ignoreerror(Display *d, XErrorEvent *e)
+{
+	(void)d;
+	(void)e;
+	return 0;
+}
+
 static void
 opendisplay(void)
 {
+	XSetErrorHandler(ignoreerror);
 	if (!(dpy = XOpenDisplay(NULL)))
 		die("cannot open display");
 	root = DefaultRootWindow(dpy);
@@ -380,6 +391,69 @@ pickfull(Target *t)
 }
 
 static void
+identify(Window w, char *buf, size_t size)
+{
+	XClassHint ch = { 0 };
+	Atom type, prop = XInternAtom(dpy, "_NET_WM_PID", False);
+	unsigned long n = 0, left, pid = 0;
+	unsigned char *data = NULL;
+	int fmt;
+
+	if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_CARDINAL,
+			&type, &fmt, &n, &left, &data) == Success && data) {
+		if (n == 1 && fmt == 32)
+			pid = *(unsigned long *)data;
+		XFree(data);
+	}
+	XGetClassHint(dpy, w, &ch);
+	snprintf(buf, size, "%lu %s", pid, ch.res_class ? ch.res_class : "");
+	buf[strcspn(buf, "\n")] = '\0';
+	if (ch.res_name)
+		XFree(ch.res_name);
+	if (ch.res_class)
+		XFree(ch.res_class);
+}
+
+static void
+remember(const Target *t)
+{
+	char who[256] = "";
+	FILE *f;
+
+	if (t->window)
+		identify(t->window, who, sizeof(who));
+	if (!(f = fopen(lastpath, "w")))
+		return;
+	fprintf(f, "%s\n%lu\n%s\n", t->what, t->window, who);
+	fclose(f);
+}
+
+static int
+picklast(Target *t)
+{
+	XWindowAttributes wa;
+	char id[32] = "", who[256] = "", now[256];
+	FILE *f = fopen(lastpath, "r");
+
+	if (!f)
+		die("nothing to repeat yet");
+	if (!fgets(t->what, sizeof(t->what), f) || !fgets(id, sizeof(id), f) ||
+	    !fgets(who, sizeof(who), f))
+		die("cannot read the last target");
+	fclose(f);
+	t->what[strcspn(t->what, "\n")] = '\0';
+	who[strcspn(who, "\n")] = '\0';
+	if (!(t->window = strtoul(id, NULL, 10)))
+		return 1;
+	if (!XGetWindowAttributes(dpy, t->window, &wa))
+		die("the last window is closed");
+	identify(t->window, now, sizeof(now));
+	if (strcmp(who, now))
+		die("the last window is closed");
+	return 1;
+}
+
+static void
 makedirs(const char *path)
 {
 	char buf[PATH_MAX], *p;
@@ -426,6 +500,7 @@ setpaths(void)
 	format(lockpath, sizeof(lockpath), "%s/rec.lock", dir);
 	format(logpath, sizeof(logpath), "%s/rec.log", dir);
 	format(statepath, sizeof(statepath), "%s/rec.state", dir);
+	format(lastpath, sizeof(lastpath), "%s/rec.last", dir);
 }
 
 static int
@@ -718,6 +793,7 @@ start(const Mode *m)
 	opendisplay();
 	if (!m->pick(&t))
 		return 0;
+	remember(&t);
 	XCloseDisplay(dpy);
 	sigprocmask(SIG_BLOCK, &sigs, NULL);
 	signal(SIGUSR2, SIG_DFL);
@@ -751,6 +827,6 @@ main(int argc, char *argv[])
 			if (!strcmp(argv[1], modes[i].name))
 				return start(&modes[i]);
 	}
-	fputs("usage: rec select|area|full|pause|stop|-v\n", stderr);
+	fputs("usage: rec select|area|full|last|pause|stop|-v\n", stderr);
 	return 2;
 }

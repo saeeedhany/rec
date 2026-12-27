@@ -7,10 +7,11 @@ A small screen recorder for X11. It picks a target and hands the recording to [g
     rec select   drag to record a region, click to record a window
     rec area     click a window to record the screen area it covers
     rec full     record the monitor under the pointer
+    rec last     record the last target again
     rec pause    pause or resume
     rec stop     stop and save
 
-Running `select`, `area` or `full` while recording stops and saves. Escape or right click cancels a selection.
+Running `select`, `area`, `full` or `last` while recording stops and saves. Escape or right click cancels a selection.
 
 ## Install
 
@@ -42,6 +43,9 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
     super + ctrl + shift + r
         rec area
+
+    super + ctrl + l
+        rec last
 
     super + ctrl + p
         rec pause

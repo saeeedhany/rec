@@ -131,6 +131,31 @@ check "state file says paused" 'grep -qE "^paused [0-9]+ [0-9]+$" "$T/run/rec.st
 check "state file says running again" 'grep -qE "^running [0-9]+ [0-9]{10}$" "$T/run/rec.state"'
 finish
 check "state file is removed at the end" '[ ! -e "$T/run/rec.state" ]'
+again() {
+	grep -oE -- '-w [^ ]+' "$T/args" > "$T/want"
+	rm -f "$T/ready" "$T/args"
+	begin last; finish
+	grep -oE -- '-w [^ ]+' "$T/args" 2>/dev/null | cmp -s - "$T/want"
+}
+rm -f "$T/run/rec.last"; reset; begin last; wait $pid; code=$?
+check "last with no history says so" '[ $code = 1 ] && grep -q "nothing to repeat" "$T/notes"'
+reset; begin select; drag 100 100 300 251; finish
+check "last repeats a region" again
+reset; begin full; finish
+check "last repeats the full screen" again
+xterm -bw 0 -fn fixed -geometry 20x5+700+400 -e sleep 100 2>/dev/null &
+xt2=$!
+wait_for '[ "$(xdotool search --onlyvisible --class xterm | wc -l)" -gt '"$(xdotool search --onlyvisible --class xterm | wc -l)"' ]'
+sleep 0.2
+reset; begin select; drag 720 420 720 420; finish
+check "last repeats a window" again
+sed -i '3s/.*/1 Other/' "$T/run/rec.last"
+reset; begin last; wait $pid; code=$?
+check "last refuses a window id reused by another program" '[ $code = 1 ] && [ ! -e "$T/args" ]'
+reset; begin select; drag 720 420 720 420; finish
+kill $xt2; wait $xt2 2>/dev/null; sleep 0.2
+reset; begin last; wait $pid; code=$?
+check "last refuses a closed window" '[ $code = 1 ] && grep -q "window is closed" "$T/notes" && [ ! -e "$T/args" ]'
 sed -i 's/startdelay *=.*/startdelay = 1500;/' "$T/src/config.h"; make -s -C "$T/src" rec
 reset; begin full; wait_for "grep -q 'starts now' $T/notes"; "$bin" stop; wait $pid; code=$?
 check "stop during the countdown cancels and says so" '[ $code = 0 ] && [ ! -e "$T/args" ] && grep -q "recording cancelled" "$T/notes"'
