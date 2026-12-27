@@ -86,7 +86,7 @@ Taken on 2026-12-27 with gpu-screen-recorder 6.2.4, dwm on Xorg, a Radeon 680M a
 
 ## Fork
 
-The `fork` branch holds the source of gpu-screen-recorder 6.2.4 in `recorder/`, imported with `git subtree` so later releases can be merged with `git subtree pull --squash`. It is GPL 3 and stays under that license with its credits.
+`recorder/` holds the source of gpu-screen-recorder 6.2.4, imported with `git subtree` so later releases can be merged with `git subtree pull --squash`. It is GPL 3 and stays under that license with its credits.
 
 `make recorder` builds it into `build/recorder` with FFmpeg linked in, so a system FFmpeg update cannot break it. FFmpeg 9.0 needed one small patch to build with Vulkan headers 1.4.370, which no longer define the portability subset name.
 
