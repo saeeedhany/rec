@@ -19,6 +19,9 @@ install: all
 	install -m 755 rec $(DESTDIR)$(PREFIX)/bin/rec
 	install -m 755 popups.so $(DESTDIR)$(LIBDIR)/popups.so
 
+recorder:
+	sh recorder.sh
+
 patched:
 	sh patched.sh $(DESTDIR)$(LIBDIR)
 
@@ -28,4 +31,4 @@ uninstall:
 clean:
 	rm -f rec popups.so
 
-.PHONY: all test install patched uninstall clean
+.PHONY: all test install recorder patched uninstall clean

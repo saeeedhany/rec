@@ -1,0 +1,13 @@
+--- a/libavutil/hwcontext_vulkan.c
++++ b/libavutil/hwcontext_vulkan.c
+@@ -44,6 +44,10 @@
+ #include "vulkan.h"
+ #include "vulkan_loader.h"
+ 
++#ifndef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
++#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_subset"
++#endif
++
+ #if CONFIG_VAAPI
+ #include "hwcontext_vaapi.h"
+ #endif

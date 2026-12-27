@@ -88,3 +88,17 @@ Taken on 2026-12-27 with gpu-screen-recorder 6.2.4, dwm on Xorg, a Radeon 680M a
 4. **Hidden windows:** a window moved off screen kept recording normally.
 5. **Resizing:** popups stayed aligned when the window grew and shrank during a recording.
 6. **Smallest size:** a 32x28 region was padded to 192x128.
+
+## Fork
+
+The `fork` branch holds the source of gpu-screen-recorder 6.2.4 in `recorder/`, imported with `git subtree` so later releases can be merged with `git subtree pull --squash`. It is GPL 3 and stays under that license with its credits.
+
+`make recorder` builds it into `build/recorder` with FFmpeg linked in, so a system FFmpeg update cannot break it. FFmpeg 9.0 needed one small patch to build with Vulkan headers 1.4.370, which no longer define the portability subset name.
+
+Steps:
+
+1. Import the source and match the packaged recorder. Done: window, region, full screen, sound, pause and the popup plugin gave equivalent results side by side.
+2. Build in the resize fix and popups.
+3. Remove what is not used here, such as Wayland, NVIDIA capture, webcam and streaming.
+4. Install it as the only recorder, with its own permission helper for screen capture.
+5. Add features, such as microphone volume and switching the microphone while recording.
