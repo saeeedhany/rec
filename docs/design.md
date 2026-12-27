@@ -6,8 +6,10 @@ Record the screen on dwm with one key press: pick a target, record, press again 
 
 ## Approaches considered
 
-1. **Small layer over the stock gpu-screen-recorder package (chosen).** Keeps normal pacman updates and leaves capture, encoding and audio to a tool that already works.
-2. **Patched gpu-screen-recorder.** Reaches deeper problems, but must be rebuilt and patches can break on each release. Only for a bug the layer cannot solve.
+1. **Small layer over the stock gpu-screen-recorder package.** This came first. It kept normal pacman updates, but could not fix window capture itself.
+2. **Patched copy and plugin next to the package.** This came second. It worked, but had too many parts.
+3. **Own fork of gpu-screen-recorder (chosen).** One project, with fixes in the source and FFmpeg linked in.
+4. **Own recorder from scratch.** Too much work to reach what already exists.
 
 ## Commands
 
@@ -36,7 +38,7 @@ Output folder, file name format, frame rate, quality, container, audio sources, 
 
 ## Files
 
-`rec.c`, `popups.c`, `config.def.h`, `config.mk`, `Makefile`, `README.md`. C with Xlib and Xrandr, which are already installed. Selection is built in, so slop is not needed.
+`rec.c`, `recorder/`, `recorder.sh`, `config.def.h`, `config.mk`, `Makefile`, `README.md`. C with Xlib and Xrandr, which are already installed. Selection is built in, so slop is not needed.
 
 ## Desktop integration
 
@@ -49,13 +51,7 @@ Editing, GIF export, streaming, webcam, Wayland, and a graphical interface.
 
 ## Popups
 
-`popups.c` is a gpu-screen-recorder plugin loaded in window mode. A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program connection. Its live contents are drawn over the frame at the matching position and scale, with the mouse on top.
-
-## Patched recorder
-
-The packaged recorder refreshes a window only after its size has been still for one second, so the picture freezes. `patches/` holds a fix that refreshes on the next frame. Two recorders on the same window showed freezes of 1 second with the original and none with the fix. It has been tried on AMD only.
-
-`patched.sh` builds it from the upstream release. `rec` runs it with `--version` before each window recording and falls back to the packaged recorder if that fails. Regions and full screen always use the packaged one, which has the permissions for screen capture. Remove the patch once a release includes the fix.
+A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program connection. The recorder draws its live contents over the window at the matching position and scale, with the mouse on top.
 
 ## Pause state
 
@@ -65,7 +61,6 @@ The packaged recorder refreshes a window only after its size has been still for 
 
 1. The part of a popup outside the window is cut off.
 2. When a recorded window is resized, the video keeps its original size and the content is scaled to fit.
-3. The plugin interface is at version 0.1 upstream, so a recorder update may require a rebuild.
 
 ## Checks
 
@@ -76,7 +71,7 @@ Automated: argument building, file naming, lock handling, and stop behavior agai
 1. **Interrupts can be inherited as ignored.** A shell script that starts a program in the background makes it ignore SIGINT, and the recorder inherited that, so stop hung. `rec` resets SIGINT to its default at startup.
 2. **Notification buttons need explicit names.** `notify-send` documents automatic numbering from 0, but here it started at 1, so "play" ran "copy file". `rec` names every action itself.
 3. **Dunst needs a working `dmenu` setting.** Without one, the action menu never opens and nothing reports why.
-4. **Client id masks vary.** The part of a window id that identifies its program depends on the X server settings, so the plugin asks the server for the mask instead of assuming one.
+4. **Client id masks vary.** The part of a window id that identifies its program depends on the X server settings, so the recorder asks the server for the mask instead of assuming one.
 
 ## Measurements
 
@@ -97,11 +92,13 @@ The `fork` branch holds the source of gpu-screen-recorder 6.2.4 in `recorder/`, 
 
 Steps:
 
-1. Import the source and match the packaged recorder. Done: window, region, full screen, sound, pause and the popup plugin gave equivalent results side by side.
+1. Import the source and match the packaged recorder. Done.
 2. Build in the resize fix and popups. Done, see below.
-3. Remove what is not used here, such as Wayland, NVIDIA capture, webcam and streaming.
-4. Install it as the only recorder, with its own permission helper for screen capture.
+3. Install it as the only recorder, with its own permission helper for screen capture. Done.
+4. Remove what is not used here, such as Wayland, webcam and streaming, with NVIDIA capture last.
 5. Add features, such as microphone volume and switching the microphone while recording.
+
+The helper is a separate root owned file in `/usr/local/bin`, because a file with that permission should not sit in a folder the user can write to. Without it, the recorder uses `gsr-kms-server` from the package if that is installed.
 
 Changes to window capture in the fork:
 

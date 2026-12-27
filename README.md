@@ -1,6 +1,6 @@
 # rec
 
-A small screen recorder for X11. It picks a target and hands the recording to [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/).
+A small screen recorder for X11. `rec` picks the target, and its own copy of [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/) by dec05eba does the recording. That copy lives in `recorder/` and is licensed under GPL 3.
 
 ## Commands
 
@@ -16,11 +16,14 @@ Running `select`, `area`, `full` or `last` while recording stops and saves. Esca
 
 ## Install
 
-Needs gpu-screen-recorder, libX11, libXrandr, libXcomposite, libXfixes, libglvnd and notify-send.
-
     make install
+    make helper
 
-It installs to `~/.local/bin`. Change `PREFIX` in `config.mk` to put it elsewhere.
+`make install` builds everything and puts it in `~/.local`. Change `PREFIX` in `config.mk` to put it elsewhere. The first build takes several minutes because it includes FFmpeg.
+
+`make helper` asks for your password. It installs `gsr-kms-server` in `/usr/local/bin` with the permission to read the screen, which recording a region or the full screen needs. Run it again when `recorder/kms` changes. Windows can be recorded without it.
+
+Building needs a C compiler, make, git, python, nasm, cmake, perl and the development files of X11, XCB, libva, libdrm, libpulse, PipeWire, Wayland, D-Bus, libcap and Vulkan. Running also needs notify-send.
 
 ## Customize
 
@@ -59,13 +62,7 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
 ## Popups
 
-The recorder captures only the window itself, so menus and dialogs would be missing. `popups.so` is a small plugin that finds the popups of the recorded window and draws them into the video. Set `popups` to 0 in `config.h` to turn it off.
-
-## Resizing
-
-gpu-screen-recorder 6.2.4 freezes the picture for a second after a recorded window changes size. `make patched` builds a copy with that fixed and puts it in `~/.local/lib/rec`, away from the packaged one. It needs git, a C compiler and python, or meson and ninja.
-
-`rec` uses the copy only for windows. If it is missing or no longer starts, `rec` uses the packaged recorder. Run `make patched` again if that happens after a system update.
+Menus and dialogs of a recorded window are part of the video. Set `popups` to 0 in `config.h` to leave them out.
 
 ## Limits
 
