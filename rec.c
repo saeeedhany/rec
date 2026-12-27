@@ -30,6 +30,7 @@ typedef struct {
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MAXARGS 128
+#define PLUGIN LIBDIR "/popups.so"
 
 typedef struct {
 	int x, y, w, h;
@@ -695,6 +696,30 @@ supervise(pid_t pid)
 }
 
 static int
+works(const char *path)
+{
+	const char *argv[] = { path, "--version", NULL };
+	int status = -1, fd;
+	pid_t pid;
+
+	if (!path || access(path, X_OK))
+		return 0;
+	if ((pid = fork()) == 0) {
+		sigprocmask(SIG_UNBLOCK, &sigs, NULL);
+		if ((fd = open("/dev/null", O_WRONLY)) >= 0) {
+			dup2(fd, STDOUT_FILENO);
+			dup2(fd, STDERR_FILENO);
+		}
+		execv(argv[0], (char **)argv);
+		_exit(127);
+	}
+	if (pid < 0)
+		return 0;
+	while (waitpid(pid, &status, 0) < 0 && errno == EINTR);
+	return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+static int
 record(const Target *t)
 {
 	const char *argv[MAXARGS], **sources = micon() ? micaudio : audio;
@@ -705,7 +730,7 @@ record(const Target *t)
 	int fd, status = 0, saved;
 
 	makename(file, sizeof(file));
-	argv[n++] = recorder;
+	argv[n++] = t->window && works(patched) ? patched : recorder;
 	argv[n++] = "-w";
 	argv[n++] = t->what;
 	argv[n++] = "-f";

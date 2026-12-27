@@ -1,0 +1,45 @@
+diff --git a/src/capture/xcomposite.c b/src/capture/xcomposite.c
+index ace04b9..a4489b2 100644
+--- a/src/capture/xcomposite.c
++++ b/src/capture/xcomposite.c
+@@ -16,6 +16,7 @@ typedef struct {
+     bool should_stop;
+     bool stop_is_error;
+     bool window_resized;
++    bool window_size_changed;
+     bool follow_focused_initialized;
+     bool init_new_window;
+ 
+@@ -141,16 +142,22 @@ static void gsr_capture_xcomposite_tick(gsr_capture *cap) {
+             self->texture_size.y = self->window_texture.window_height;
+ 
+             self->window_resized = false;
++            self->window_size_changed = false;
+             self->clear_background = true;
+         }
+     }
+ 
+     const double window_resize_timeout = 1.0; // 1 second
+-    if(self->window_resized && clock_get_monotonic_seconds() - self->window_resize_timer >= window_resize_timeout) {
+-        self->window_resized = false;
++    const bool refresh_texture = self->window_resized && clock_get_monotonic_seconds() - self->window_resize_timer >= window_resize_timeout;
++    if(self->window_size_changed || refresh_texture) {
++        self->window_size_changed = false;
++        if(refresh_texture)
++            self->window_resized = false;
+ 
+         if(window_texture_on_resize(&self->window_texture) != 0) {
+             gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_capture_xcomposite_tick: window_texture_on_resize failed");
++            self->window_resize_timer = clock_get_monotonic_seconds();
++            self->window_resized = true;
+             //self->should_stop = true;
+             //self->stop_is_error = true;
+             return;
+@@ -194,6 +201,7 @@ static void gsr_capture_xcomposite_on_event(gsr_capture *cap, gsr_egl *egl) {
+                 self->window_size.y = max_int(xev->xconfigure.height, 0);
+                 self->window_resize_timer = clock_get_monotonic_seconds();
+                 self->window_resized = true;
++                self->window_size_changed = true;
+             }
+             break;
+         }

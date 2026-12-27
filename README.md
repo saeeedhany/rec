@@ -61,6 +61,12 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
 The recorder captures only the window itself, so menus and dialogs would be missing. `popups.so` is a small plugin that finds the popups of the recorded window and draws them into the video. Set `popups` to 0 in `config.h` to turn it off.
 
+## Resizing
+
+gpu-screen-recorder 6.2.4 freezes the picture for a second after a recorded window changes size. `make patched` builds a copy with that fixed and puts it in `~/.local/lib/rec`, away from the packaged one. It needs git, a C compiler and python, or meson and ninja.
+
+`rec` uses the copy only for windows. If it is missing or no longer starts, `rec` uses the packaged recorder. Run `make patched` again if that happens after a system update.
+
 ## Limits
 
 The part of a popup that hangs outside the window is cut off. Use `rec area` or `rec select` to include it.

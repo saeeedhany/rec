@@ -51,6 +51,12 @@ Editing, GIF export, streaming, webcam, Wayland, and a graphical interface.
 
 `popups.c` is a gpu-screen-recorder plugin loaded in window mode. A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program connection. Its live contents are drawn over the frame at the matching position and scale, with the mouse on top.
 
+## Patched recorder
+
+The packaged recorder refreshes a window only after its size has been still for one second, so the picture freezes. `patches/` holds a fix that refreshes on the next frame. Two recorders on the same window showed freezes of 1 second with the original and none with the fix. It has been tried on AMD only.
+
+`patched.sh` builds it from the upstream release. `rec` runs it with `--version` before each window recording and falls back to the packaged recorder if that fails. Regions and full screen always use the packaged one, which has the permissions for screen capture. Remove the patch once a release includes the fix.
+
 ## Pause state
 
 `$XDG_RUNTIME_DIR/rec.state` holds `running PID START` or `paused PID SECONDS`. The status bar reads it to hold the timer while paused.

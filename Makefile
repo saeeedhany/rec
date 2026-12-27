@@ -19,10 +19,13 @@ install: all
 	install -m 755 rec $(DESTDIR)$(PREFIX)/bin/rec
 	install -m 755 popups.so $(DESTDIR)$(LIBDIR)/popups.so
 
+patched:
+	sh patched.sh $(DESTDIR)$(LIBDIR)
+
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/rec $(DESTDIR)$(LIBDIR)/popups.so
+	rm -f $(DESTDIR)$(PREFIX)/bin/rec $(DESTDIR)$(LIBDIR)/popups.so $(DESTDIR)$(LIBDIR)/gpu-screen-recorder
 
 clean:
 	rm -f rec popups.so
 
-.PHONY: all test install uninstall clean
+.PHONY: all test install patched uninstall clean

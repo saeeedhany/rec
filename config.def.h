@@ -1,4 +1,5 @@
 static const char *recorder    = "gpu-screen-recorder";
+static const char *patched     = LIBDIR "/gpu-screen-recorder";
 static const char *outdir      = "~/videos";
 static const char *nameformat  = "rec_%Y-%m-%d_%H%M%S";
 static const char *container   = "mp4";

@@ -5,13 +5,15 @@ fails=0
 mkdir "$tmp/src"
 cp "$src/rec.c" "$src/config.mk" "$src/Makefile" "$tmp/src"
 sed 's/^\(static const int startdelay *=\).*/\1 20;/; s/^\(static const int fadedelay *=\).*/\1 20;/' "$src/config.def.h" > "$tmp/src/config.h"
-make -s -C "$tmp/src" rec || exit 1
+make -s -C "$tmp/src" LIBDIR="$tmp/lib" rec || exit 1
 bin="$tmp/src/rec"
 mkdir "$tmp/bin" "$tmp/run" "$tmp/home"
 
 cat > "$tmp/bin/gpu-screen-recorder" <<'FAKE'
 #!/bin/bash
+[ "$1" = --version ] && exit 0
 printf '%s\n' "$*" > "$T/args"
+echo "$0" > "$T/who"
 for last; do :; done
 case "$(cat "$T/behave" 2>/dev/null)" in
 fail) echo "gsr error: fake failure" >&2; exit 1 ;;
@@ -139,6 +141,14 @@ reset; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/dev/null; finish
 check "mic change while recording waits for the next one" 'grep -q "microphone off from the next recording" "$T/notes" && [ $code = 0 ]'
 reset; begin full; finish
 check "mic is off again" 'grep -q -- "-a default_output -o" "$T/args" && ! grep -q microphone "$T/notes"'
+mkdir -p "$T/lib"; cp "$T/bin/gpu-screen-recorder" "$T/lib"
+reset; begin select; drag $((X + 20)) $((Y + 20)) $((X + 20)) $((Y + 20)); finish
+check "a window uses the patched recorder" 'grep -q "$T/lib/" "$T/who"'
+reset; begin select; drag 100 100 300 251; finish
+check "a region uses the packaged recorder" 'grep -q "$T/bin/" "$T/who"'
+printf '#!/bin/sh\nexit 127\n' > "$T/lib/gpu-screen-recorder"
+reset; begin select; drag $((X + 20)) $((Y + 20)) $((X + 20)) $((Y + 20)); finish
+check "a broken patched recorder is skipped" '[ $code = 0 ] && grep -q "$T/bin/" "$T/who"'
 again() {
 	grep -oE -- '-w [^ ]+' "$T/args" > "$T/want"
 	rm -f "$T/ready" "$T/args"
@@ -164,7 +174,7 @@ reset; begin select; drag 720 420 720 420; finish
 kill $xt2; wait $xt2 2>/dev/null; sleep 0.2
 reset; begin last; wait $pid; code=$?
 check "last refuses a closed window" '[ $code = 1 ] && grep -q "window is closed" "$T/notes" && [ ! -e "$T/args" ]'
-sed -i 's/startdelay *=.*/startdelay = 1500;/' "$T/src/config.h"; make -s -C "$T/src" rec
+sed -i 's/startdelay *=.*/startdelay = 1500;/' "$T/src/config.h"; make -s -C "$T/src" LIBDIR="$T/lib" rec
 reset; begin full; wait_for "grep -q 'starts now' $T/notes"; "$bin" stop; wait $pid; code=$?
 check "stop during the countdown cancels and says so" '[ $code = 0 ] && [ ! -e "$T/args" ] && grep -q "recording cancelled" "$T/notes"'
 

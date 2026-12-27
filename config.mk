@@ -3,7 +3,7 @@ PREFIX = $(HOME)/.local
 LIBDIR = $(PREFIX)/lib/rec
 
 CC = cc
-CPPFLAGS = -D_GNU_SOURCE -DVERSION=\"$(VERSION)\" -DPLUGIN=\"$(LIBDIR)/popups.so\"
+CPPFLAGS = -D_GNU_SOURCE -DVERSION=\"$(VERSION)\" -DLIBDIR=\"$(LIBDIR)\"
 CFLAGS = -std=c99 -Wall -Wextra -pedantic -O2
 LDFLAGS =
 LDLIBS = -lX11 -lXrandr
