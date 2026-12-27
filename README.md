@@ -8,7 +8,11 @@ A small screen recorder for X11. `rec` picks the target, and its own copy of [gp
     rec area     click a window to record the screen area it covers
     rec full     record the monitor under the pointer
     rec last     record the last target again
+    rec sound    record only sound to an mp3 file
     rec mic      turn the microphone on or off
+    rec replay   turn instant replay on or off
+    rec save     save the last seconds of the replay
+    rec keys     show or hide the keys you press
     rec pause    pause or resume
     rec stop     stop and save
 
@@ -23,7 +27,7 @@ Running `select`, `area`, `full` or `last` while recording stops and saves. Esca
 
 `make helper` asks for your password. It installs `gsr-kms-server` in `/usr/local/bin` with the permission to read the screen, which recording a region or the full screen needs. Run it again when `recorder/kms` changes. Windows can be recorded without it.
 
-Building needs a C compiler, make, git, python, nasm, cmake, perl and the development files of X11, XCB, libva, libdrm, libpulse, PipeWire, Wayland, D-Bus, libcap and Vulkan. Running also needs notify-send.
+Building needs a C compiler, make, git, python, nasm, cmake, perl and the development files of X11, Xss, XCB, libva, libdrm, libpulse, PipeWire, Wayland, D-Bus, XInput, Pango, Cairo, xkbcommon, libcap and Vulkan. Running also needs notify-send.
 
 ## Customize
 
@@ -31,9 +35,11 @@ Edit `config.h` and run `make install` again. The first build creates it from `c
 
 A short message says how to stop, and recording waits until it is gone. If you change the stop shortcut, change `starttext` too. Set `startdelay` to 0 to start at once.
 
-When a recording is saved, the notification offers play, copy file, open folder and trash. With dunst, middle click it to open the menu. Dunst needs a working `dmenu` setting for that. Change the choices in `actions`: each one is a label and a shell command, and `$1` is the saved file. The defaults use mpv, xclip, st, nnn and gio.
+When a recording is saved, the notification offers play, copy file, trim, fit in 10 MB, gif, open folder and trash. With dunst, middle click it to open the menu. Dunst needs a working `dmenu` setting for that. Change the choices in `actions`: each one is a label and a shell command, and `$1` is the saved file. The defaults use mpv, ffmpeg, xclip, st, nnn and gio.
 
-The microphone is off until you run `rec mic`, and it is off again after you log out. The start message says when it is on. A change during a recording applies to the next one. `audio` lists what is recorded with the microphone off, and `micaudio` with it on. Sources joined with `|` are mixed into one track.
+The microphone is off until you run `rec mic`, and it is off again after you log out. The start message says when it is on. You can switch it in the middle of a recording, and the microphone is only open while it is on.
+
+`audio` lists what is recorded. Sources joined with `|` are mixed into one track, and `mic:` marks the one that `rec mic` switches. `volume:100:` is the volume in percent. Lower the numbers if a loud mix sounds distorted, or raise the microphone if your voice is too quiet.
 
 To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
@@ -51,8 +57,20 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + l
         rec last
 
+    super + ctrl + shift + a
+        rec sound
+
     super + ctrl + m
         rec mic
+
+    super + ctrl + k
+        rec keys
+
+    super + ctrl + b
+        rec replay
+
+    super + ctrl + v
+        rec save
 
     super + ctrl + p
         rec pause
@@ -60,9 +78,47 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + s
         rec stop
 
+## Pressed keys
+
+`rec keys` shows the keys you press at the bottom of what is being recorded, and running it again hides them. It works in every mode, including a single window when `popups` is 1. It is off after you log in.
+
+Everything you type is visible while it is on, passwords included. Keys pressed while a program has locked the keyboard, such as a screen locker, are not shown.
+
+Change the font, colors, position and time with the `key` settings in `config.h`.
+
+## Trim and share
+
+These are in the menu of a saved recording. Each one makes a new file next to the original, never changes the original, and then offers the same menu for the new file.
+
+Trim opens the video in mpv. Go to the first moment and press `i`, go to the last one and press `o`, then press enter to save or `q` to cancel.
+
+Fit in 10 MB makes a smaller mp4 for chat apps. Change the size by editing `share small 10` in `actions`.
+
+Gif is limited to one minute. `share gif 12 640` means 12 frames per second and up to 640 pixels wide.
+
+Run `rec menu FILE` to get the menu for any older recording.
+
+## Time limit
+
+    rec -t 10m full
+
+stops and saves by itself after 10 minutes. It works with select, area, full, last and sound. The time is in seconds, or ends in `s`, `m` or `h`. Paused time does not count.
+
+## Instant replay
+
+`rec replay` keeps the last 30 seconds of the full screen in memory, and `rec save` writes them to a video without stopping. Nothing is written to disk until you save. Run `rec replay` again to turn it off. It is off after you log in.
+
+Set the length in seconds with `replaytime`, and change `replaytext` to match. `rec mic` also switches the microphone in the replay. Normal recordings work while replay is on.
+
+Replay records all the time, so it uses some battery. It does not keep the screen awake.
+
 ## Popups
 
 Menus and dialogs of a recorded window are part of the video. Set `popups` to 0 in `config.h` to leave them out.
+
+## Screen sleep
+
+The screen does not turn off or lock by itself while recording. Pausing or stopping gives the normal timer back. You can still lock it yourself. Set `keepawake` to 0 in `config.h` to turn this off.
 
 ## Limits
 

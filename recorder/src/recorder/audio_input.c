@@ -49,6 +49,28 @@ void gsr_merged_audio_inputs_deinit(gsr_merged_audio_inputs *self) {
     self->capacity_items = 0;
 }
 
+static bool parse_audio_input_options(gsr_audio_input *audio_input) {
+    for(;;) {
+        const size_t name_size = strlen(audio_input->name);
+        if(gsr_string_starts_with(audio_input->name, name_size, "mic:")) {
+            memmove(audio_input->name, audio_input->name + 4, name_size - 4 + 1);
+            audio_input->microphone = true;
+        } else if(gsr_string_starts_with(audio_input->name, name_size, "volume:")) {
+            const char *number = audio_input->name + 7;
+            char *end = NULL;
+            const long volume = strtol(number, &end, 10);
+            if(end == number || *end != ':' || volume < 0 || volume > 1000) {
+                gsr_log(GSR_LOG_LEVEL_ERROR, "invalid audio volume in '%s', expected volume:N:source where N is a percentage between 0 and 1000", audio_input->name);
+                return false;
+            }
+            audio_input->volume = volume;
+            memmove(audio_input->name, end + 1, strlen(end + 1) + 1);
+        } else {
+            return true;
+        }
+    }
+}
+
 static bool parse_audio_input_callback(const char *sub, size_t size, void *userdata) {
     parse_audio_input_userdata *parse_userdata = userdata;
     if(size == 0)
@@ -57,6 +79,12 @@ static bool parse_audio_input_callback(const char *sub, size_t size, void *userd
     gsr_audio_input audio_input;
     memset(&audio_input, 0, sizeof(audio_input));
     snprintf(audio_input.name, sizeof(audio_input.name), "%.*s", (int)size, sub);
+
+    audio_input.volume = 100;
+    if(!parse_audio_input_options(&audio_input)) {
+        parse_userdata->error = GSR_ERROR_UNSUPPORTED;
+        return false;
+    }
 
     const size_t name_size = strlen(audio_input.name);
     if(gsr_string_starts_with(audio_input.name, name_size, "name:")) {
@@ -160,7 +188,7 @@ static int validate_audio_inputs_get_track_name(const gsr_merged_audio_inputs *m
             }
             device_description = "Default output";
         } else if(strcmp(audio_input->name, "default_input") == 0) {
-            if(audio_devices->default_input[0] == '\0') {
+            if(audio_devices->default_input[0] == '\0' && !audio_input->microphone) {
                 gsr_log(GSR_LOG_LEVEL_ERROR, "-a default_input was specified but no default audio input is specified in the audio server");
                 return GSR_ERROR_UNSUPPORTED;
             }
@@ -169,6 +197,11 @@ static int validate_audio_inputs_get_track_name(const gsr_merged_audio_inputs *m
             const gsr_audio_device *audio_device = get_audio_device_by_name(audio_devices, audio_input->name);
             if(audio_device)
                 device_description = audio_device->description;
+        }
+
+        if(!device_description && audio_input->microphone) {
+            gsr_log(GSR_LOG_LEVEL_WARNING, "microphone '%s' was not found, it is silent until it is available", audio_input->name);
+            device_description = "Microphone";
         }
 
         if(!device_description) {
@@ -230,6 +263,18 @@ int gsr_audio_input_tracks_parse(gsr_audio_input_tracks *self, const char **audi
             gsr_merged_audio_inputs_deinit(&merged_audio_inputs);
             gsr_audio_input_tracks_deinit(self);
             return validate_result;
+        }
+
+        if(gsr_audio_inputs_has_app_audio(&merged_audio_inputs)) {
+            for(size_t j = 0; j < merged_audio_inputs.num_items; ++j) {
+                if(!merged_audio_inputs.items[j].microphone && merged_audio_inputs.items[j].volume == 100)
+                    continue;
+
+                gsr_log(GSR_LOG_LEVEL_ERROR, "mic: and volume: can't be used in an audio track with application audio, use a separate -a option");
+                gsr_merged_audio_inputs_deinit(&merged_audio_inputs);
+                gsr_audio_input_tracks_deinit(self);
+                return GSR_ERROR_UNSUPPORTED;
+            }
         }
 
         if(!merged_audio_inputs.has_custom_name)

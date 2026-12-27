@@ -270,6 +270,9 @@ Frame rate (default: 60). For variable frame rate mode, this is maximum FPS.
 .BI \-popups " yes|no"
 Include menus, dialogs and other popups that belong to the window when recording a window (X11 only) (default: yes).
 .TP
+.BI \-mic " yes|no"
+Start with the sources marked with mic: on or off (default: yes). SIGRTMIN+7 turns them on and SIGRTMIN+8 turns them off while recording. The microphone is only open while it is on.
+.TP
 .BI \-cursor " yes|no"
 Record cursor (default: yes).
 .TP
@@ -296,6 +299,12 @@ Formats:
 .IP \(bu 3
 .B app\-inverse:name
 - All applications except specified
+.IP \(bu 3
+.B mic:source
+- Mark a device as the microphone, see \-mic
+.IP \(bu 3
+.B volume:N:source
+- Record a device at N percent volume, between 0 and 1000
 .IP \(bu 3
 Combine sources with | (e.g.,
 .BR "default_output|app:firefox" )

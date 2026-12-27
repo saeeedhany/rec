@@ -378,11 +378,11 @@ static int recorder_setup_audio_track(gsr_recorder *self, const gsr_merged_audio
 #endif
     }
 
-    return gsr_audio_track_init_device_inputs(audio_track, merged_audio_inputs, audio_track->codec_context, num_channels, num_audio_frames_shift, src_filter_ctx, use_amix);
+    return gsr_audio_track_init_device_inputs(audio_track, merged_audio_inputs, audio_track->codec_context, num_channels, num_audio_frames_shift, src_filter_ctx, use_amix, self->settings.microphone);
 }
 
 static int recorder_setup_audio(gsr_recorder *self) {
-    if(gsr_audio_capture_init(&self->audio_capture, &self->encoder, self->recording_clock, &self->running) != GSR_ERROR_OK)
+    if(gsr_audio_capture_init(&self->audio_capture, &self->encoder, self->recording_clock, &self->running, self->settings.microphone) != GSR_ERROR_OK)
         return GSR_ERROR_GENERIC;
 
     int audio_stream_index = self->audio_only ? 0 : GSR_VIDEO_STREAM_INDEX + 1;
@@ -418,7 +418,8 @@ static int recorder_open_output(gsr_recorder *self) {
     }
 
     if(!self->settings.is_replaying) {
-        add_video_encoding_metadata(self->av_format_context, self->video_codec_context, &self->settings);
+        if(self->video_codec_context)
+            add_video_encoding_metadata(self->av_format_context, self->video_codec_context, &self->settings);
         if(!av_write_header(self->av_format_context, &self->settings))
             return GSR_ERROR_GENERIC;
     }
@@ -1043,6 +1044,10 @@ void gsr_recorder_toggle_pause(gsr_recorder *self) {
 
 void gsr_recorder_set_paused(gsr_recorder *self, bool paused) {
     atomic_store(&self->set_paused_request, paused ? GSR_SET_PAUSED_REQUEST_PAUSE : GSR_SET_PAUSED_REQUEST_UNPAUSE);
+}
+
+void gsr_recorder_set_microphone(gsr_recorder *self, bool enabled) {
+    gsr_audio_capture_set_microphone(&self->audio_capture, enabled);
 }
 
 void gsr_recorder_toggle_replay_recording(gsr_recorder *self) {

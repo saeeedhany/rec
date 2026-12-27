@@ -3,7 +3,7 @@ src=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 fails=0
 mkdir "$tmp/src"
-cp "$src/rec.c" "$src/config.mk" "$src/Makefile" "$tmp/src"
+cp "$src/rec.c" "$src/keys.c" "$src/config.mk" "$src/Makefile" "$tmp/src"
 sed 's/^\(static const int startdelay *=\).*/\1 20;/; s/^\(static const int fadedelay *=\).*/\1 20;/' "$src/config.def.h" > "$tmp/src/config.h"
 make -s -C "$tmp/src" LIBDIR="$tmp/lib" rec || exit 1
 bin="$tmp/src/rec"
@@ -11,14 +11,33 @@ mkdir "$tmp/bin" "$tmp/lib" "$tmp/run" "$tmp/home"
 
 cat > "$tmp/lib/gpu-screen-recorder" <<'FAKE'
 #!/bin/bash
-printf '%s\n' "$*" > "$T/args"
+if [ -z "$UNBLOCKED" ]; then
+	export UNBLOCKED=1
+	exec python3 -c 'import os, signal, sys
+signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1, signal.SIGUSR2, signal.SIGRTMIN + 7, signal.SIGRTMIN + 8})
+os.execv(sys.argv[1], sys.argv[1:])' "$0" "$@"
+fi
 for last; do :; done
+case "$*" in *" -r "*)
+	printf '%s\n' "$*" > "$T/rargs"
+	trap 'exit 0' INT
+	trap 'echo data > "$last/Replay_x.mp4"; echo "$last/Replay_x.mp4"' USR1
+	trap 'echo on >> "$T/rmic"' RTMIN+7
+	trap 'echo off >> "$T/rmic"' RTMIN+8
+	echo ready > "$T/rready"
+	while [ ! -e "$T/rfail" ]; do sleep 0.02; done
+	echo "gsr error: fake replay failure" >&2
+	exit 1 ;;
+esac
+printf '%s\n' "$*" > "$T/args"
 case "$(cat "$T/behave" 2>/dev/null)" in
 fail) echo "gsr error: fake failure" >&2; exit 1 ;;
 early) echo data > "$last"; echo "gsr error: window closed" >&2; exit 3 ;;
 esac
 trap 'echo data > "$last"; exit 0' INT
 trap 'echo paused >> "$T/pause"' USR2
+trap 'echo on >> "$T/mic"' RTMIN+7
+trap 'echo off >> "$T/mic"' RTMIN+8
 echo ready > "$T/ready"
 while :; do sleep 0.02; done
 FAKE
@@ -33,7 +52,8 @@ exit 0
 FAKE
 cat > "$tmp/bin/mpv" <<'FAKE'
 #!/bin/sh
-printf '%s\n' "$1" > "$T/played"
+for last; do :; done
+printf '%s\n' "$last" > "$T/played"
 FAKE
 chmod +x "$tmp/bin/"* "$tmp/lib/"*
 
@@ -84,7 +104,7 @@ check "full names a monitor" 'grep -q -- "-w screen" "$T/args"'
 check "full saves one mp4" '[ "$(ls "$HOME/videos" | grep -c "^rec_.*mp4$")" = 1 ]'
 check "full exits 0 and notifies" '[ $code = 0 ] && grep -q "recording saved" "$T/notes"'
 check "start message comes first with a timeout" 'head -1 "$T/notes" | grep -q -- "-t 20 -- recording starts now super + ctrl + s to stop"'
-check "audio passed" 'grep -q -- "-a default_output" "$T/args"'
+check "audio passed" 'grep -q -- "-a volume:100:default_output" "$T/args"'
 
 reset; begin select; drag 100 100 300 251; finish
 check "drag gives region with even size" 'grep -q -- "-w 200x152+100+100" "$T/args"'
@@ -134,11 +154,66 @@ check "state file is removed at the end" '[ ! -e "$T/run/rec.state" ]'
 reset; "$bin" mic 2>/dev/null
 check "mic turns on and says so" 'grep -q "microphone on" "$T/notes"'
 begin full; finish
-check "mic is recorded and announced" 'grep -q -- "-a default_output|default_input" "$T/args" && grep -q "to stop, microphone on" "$T/notes"'
-reset; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/dev/null; finish
-check "mic change while recording waits for the next one" 'grep -q "microphone off from the next recording" "$T/notes" && [ $code = 0 ]'
+check "mic is recorded and announced" 'grep -q -- "-mic yes -a .*mic:default_input" "$T/args" && grep -q "to stop, microphone on" "$T/notes"'
+reset; rm -f "$T/mic"; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/dev/null; wait_for "grep -q off $T/mic"; "$bin" mic 2>/dev/null; wait_for "grep -q on $T/mic"; "$bin" mic 2>/dev/null; wait_for "test \$(wc -l < $T/mic) = 3"; finish
+check "mic switches while recording" '[ "$(tr "\n" " " < "$T/mic")" = "off on off " ] && grep -q "microphone on in this recording" "$T/notes" && [ $code = 0 ]'
 reset; begin full; finish
-check "mic is off again" 'grep -q -- "-a default_output -o" "$T/args" && ! grep -q microphone "$T/notes"'
+check "mic is off again" 'grep -q -- "-mic no -a" "$T/args" && ! grep -q microphone "$T/notes"'
+reset; "$bin" save 2>/dev/null
+check "save says when replay is off" 'grep -q "replay is off" "$T/notes"'
+"$bin" replay 2>/dev/null & rp=$!
+wait_for "test -e $T/rready"; wait_for "grep -q 'replay on' $T/notes"
+check "replay keeps the last seconds of the full screen" 'grep -q -- "-w screen .*-r 30 -o $T/home/videos" "$T/rargs"'
+"$bin" save; wait_for "ls $T/home/videos/replay_*.mp4"; wait_for "grep -q 'replay saved' $T/notes"
+check "saved replay is renamed and offered" '[ "$(ls "$T/home/videos" | grep -c "^replay_.*mp4$")" = 1 ] && grep -q "A 0=play.*replay saved" "$T/notes"'
+"$bin" mic 2>/dev/null; wait_for "grep -q on $T/rmic"; "$bin" mic 2>/dev/null; wait_for "grep -q off $T/rmic"
+check "mic switches in the replay" 'grep -q "microphone on in the replay" "$T/notes" && grep -q off "$T/rmic"'
+begin full; finish
+check "recording works while replay is on" '[ $code = 0 ] && kill -0 $rp && [ -e "$T/run/rec.replay.state" ]'
+"$bin" replay; wait $rp; code=$?
+check "replay turns off" '[ $code = 0 ] && grep -q "replay off" "$T/notes" && [ ! -e "$T/run/rec.replay.state" ]'
+reset; "$bin" replay 2>/dev/null & rp=$!
+wait_for "test -e $T/run/rec.replay.state"; touch "$T/rfail"; wait $rp; code=$?; rm "$T/rfail"
+check "a broken replay says why" '[ $code = 1 ] && grep -q "replay stopped.*fake replay failure" "$T/notes"'
+reset; begin sound; wait_for "test -e $T/ready"; "$bin" pause; wait_for "grep -q ^paused $T/run/rec.state"; "$bin" pause; finish
+check "sound only saves one mp3 without a picture" '[ $code = 0 ] && [ "$(ls "$T/home/videos" | grep -c "mp3$")" = 1 ] && ! grep -qE -- "-w |-f " "$T/args" && grep -q -- "-c mp3" "$T/args"'
+reset; begin last; finish
+check "last repeats sound only" '! grep -q -- "-w " "$T/args" && grep -q -- "-c mp3" "$T/args"'
+reset; "$bin" -t 2 full 2>/dev/null & lp=$!
+wait_for "test -e $T/run/rec.state"; t0=$(date +%s%N); wait $lp; code=$?; ms=$((($(date +%s%N) - t0) / 1000000))
+check "time limit stops and saves" '[ $code = 0 ] && [ $ms -ge 1800 ] && [ $ms -lt 3000 ] && grep -q "stops after 2" "$T/notes" && grep -q "recording saved" "$T/notes"'
+reset; "$bin" -t 2s full 2>/dev/null & lp=$!
+wait_for "test -e $T/run/rec.state"; t0=$(date +%s%N); sleep 0.5; "$bin" pause; sleep 2; "$bin" pause; wait $lp; code=$?; ms=$((($(date +%s%N) - t0) / 1000000))
+check "paused time does not count" '[ $code = 0 ] && [ $ms -ge 3800 ] && [ $ms -lt 5000 ]'
+for bad in 0 -5 10x m 1h30; do "$bin" -t "$bad" full 2>/dev/null; [ $? = 2 ] || echo "$bad" >> "$T/accepted"; done
+check "wrong time limits are refused" '[ ! -e "$T/accepted" ]'
+make -s -C "$T/src" LIBDIR="$T/lib" rec-keys && cp "$T/src/rec-keys" "$T/lib/"
+shown() { xwininfo -name rec-keys 2>/dev/null | grep -q IsViewable; }
+reset; "$bin" keys 2>/dev/null & kp=$!; wait_for "xwininfo -name rec-keys >/dev/null 2>&1"; sleep 0.2
+xdotool key a; wait_for shown
+check "keys are shown when pressed" 'shown && grep -q "passwords you type" "$T/notes"'
+sleep 2.4; check "keys hide after a moment" '! shown'
+printf 'running %s 1\n' $$ > "$T/run/rec.state"; W=$win
+printf 'x\n%d\nx\n' "${W:-0}" > "$T/run/rec.last"; xdotool key a; wait_for shown
+check "keys belong to the recorded window" '[ -n "$W" ] && [ "$(($(xprop -name rec-keys WM_TRANSIENT_FOR | awk "{print \$NF}")))" = "$((W))" ]'
+rm "$T/run/rec.state" "$T/run/rec.last"; "$bin" keys 2>/dev/null; wait $kp
+check "keys turn off" '! xwininfo -name rec-keys >/dev/null 2>&1 && grep -q "keys hidden" "$T/notes"'
+saver() {
+	python3 -c 'import ctypes
+x = ctypes.CDLL("libX11.so.6"); s = ctypes.CDLL("libXss.so.1")
+class Info(ctypes.Structure):
+    _fields_ = [("w", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int), ("til", ctypes.c_ulong), ("idle", ctypes.c_ulong), ("mask", ctypes.c_ulong)]
+x.XOpenDisplay.restype = ctypes.c_void_p; x.XDefaultRootWindow.restype = ctypes.c_ulong; x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+s.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(Info)]
+d = x.XOpenDisplay(None); i = Info(); s.XScreenSaverQueryInfo(d, x.XDefaultRootWindow(d), ctypes.byref(i)); print(i.state)'
+}
+reset; begin full; wait_for "test -e $T/run/rec.state"; xset s 1; sleep 2.5
+check "screen stays awake while recording" '[ "$(saver)" = 0 ]'
+"$bin" pause; wait_for "grep -q ^paused $T/run/rec.state"; sleep 2.5
+check "screen can sleep while paused" '[ "$(saver)" = 1 ]'
+"$bin" pause; wait_for "grep -q ^running $T/run/rec.state"; xset s reset; finish; sleep 2.5
+check "screen can sleep after recording" '[ "$(saver)" = 1 ]'
+xset s off; xset s reset
 sed -i 's/popups *=.*/popups = 0;/' "$T/src/config.h"; make -s -C "$T/src" LIBDIR="$T/lib" rec
 reset; begin select; drag $((X + 20)) $((Y + 20)) $((X + 20)) $((Y + 20)); finish
 check "popups can be turned off for a window" 'grep -q -- "-popups no" "$T/args"'
