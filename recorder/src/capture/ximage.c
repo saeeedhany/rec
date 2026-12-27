@@ -28,15 +28,11 @@ static void gsr_capture_ximage_stop(gsr_capture_ximage *self) {
     }
 }
 
-static int max_int(int a, int b) {
-    return a > b ? a : b;
-}
-
 static int gsr_capture_ximage_start(gsr_capture *cap, gsr_capture_metadata *capture_metadata) {
     gsr_capture_ximage *self = cap->priv;
     self->root_window = DefaultRootWindow(self->display);
 
-    if(!get_monitor_by_name(self->params.egl->window, self->params.egl->card_path, GSR_CONNECTION_X11, self->params.display_to_capture, &self->monitor)) {
+    if(!get_monitor_by_name(self->params.egl->window, self->params.display_to_capture, &self->monitor)) {
         gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_capture_ximage_start: failed to find monitor by name \"%s\"", self->params.display_to_capture);
         gsr_capture_ximage_stop(self);
         return -1;

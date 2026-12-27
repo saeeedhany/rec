@@ -16,10 +16,6 @@
 #include <unistd.h>
 
 typedef struct {
-    const gsr_window *window;
-} monitor_output_callback_userdata;
-
-typedef struct {
     char *output_name;
 } first_output_callback_userdata;
 
@@ -32,18 +28,9 @@ typedef struct {
 } monitor_by_position_callback_userdata;
 
 static void monitor_output_callback_print(const gsr_monitor *monitor, void *userdata) {
-    const monitor_output_callback_userdata *options = userdata;
+    (void)userdata;
     vec2i monitor_position = monitor->pos;
     vec2i monitor_size = monitor->size;
-    if(gsr_window_get_display_server(options->window) == GSR_DISPLAY_SERVER_WAYLAND) {
-        gsr_monitor_rotation monitor_rotation = GSR_MONITOR_ROT_0;
-        drm_monitor_get_display_server_data(options->window, monitor, &monitor_rotation, &monitor_position);
-        if(monitor_rotation == GSR_MONITOR_ROT_90 || monitor_rotation == GSR_MONITOR_ROT_270) {
-            const int tmp = monitor_size.x;
-            monitor_size.x = monitor_size.y;
-            monitor_size.y = tmp;
-        }
-    }
     fprintf(stderr, "  \"%.*s\"    (%dx%d+%d+%d)\n", monitor->name_len, monitor->name, monitor_size.x, monitor_size.y, monitor_position.x, monitor_position.y);
 }
 
@@ -82,7 +69,7 @@ void gsr_capture_deps_init(gsr_capture_deps *self) {
 }
 
 void gsr_capture_deps_init_cursor(gsr_capture_deps *self, gsr_egl *egl, bool record_cursor) {
-    if(gsr_window_get_display_server(egl->window) != GSR_DISPLAY_SERVER_X11 || !record_cursor)
+    if(!record_cursor)
         return;
 
     self->x11_cursor_display = (Display*)gsr_window_get_display(egl->window);
@@ -98,10 +85,6 @@ void gsr_capture_deps_deinit(gsr_capture_deps *self) {
         gsr_kms_client_deinit(&self->kms_client);
         self->kms_client_initialized = false;
     }
-
-    gsr_kde_night_light_destroy(self->kde_night_light);
-    self->kde_night_light = NULL;
-    self->kde_night_light_initialized = false;
 }
 
 void gsr_capture_deps_cleanup_kms_fds(gsr_capture_deps *self) {
@@ -126,15 +109,10 @@ void gsr_capture_deps_update_kms(gsr_capture_deps *self) {
         gsr_log(GSR_LOG_LEVEL_ERROR, "failed to get kms, error: %d (%s)", self->kms_response.result, self->kms_response.err_msg);
 }
 
-/* Used together with a NULL card path to list the monitors of every gpu */
-static gsr_connection_type monitor_connection_type(const gsr_window *window) {
-    return gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_X11 ? GSR_CONNECTION_X11 : GSR_CONNECTION_DRM;
-}
-
 static bool get_first_monitor(const gsr_window *window, char *output_name, size_t output_name_size) {
     first_output_callback_userdata data;
     data.output_name = NULL;
-    for_each_active_monitor_output(window, NULL, monitor_connection_type(window), get_first_output_callback, &data);
+    for_each_active_monitor_output(window, get_first_output_callback, &data);
 
     output_name[0] = '\0';
     if(data.output_name) {
@@ -145,7 +123,6 @@ static bool get_first_monitor(const gsr_window *window, char *output_name, size_
 }
 
 static int validate_monitor_get_valid(const gsr_egl *egl, const char *window, char *output_name, size_t output_name_size) {
-    const gsr_connection_type connection_type = monitor_connection_type(egl->window);
     const bool capture_use_drm = monitor_capture_use_drm(egl);
 
     snprintf(output_name, output_name_size, "%s", window);
@@ -156,25 +133,18 @@ static int validate_monitor_get_valid(const gsr_egl *egl, const char *window, ch
         }
     } else if(capture_use_drm || (strcmp(output_name, "screen-direct") != 0 && strcmp(output_name, "screen-direct-force") != 0)) {
         gsr_monitor gmon;
-        if(!get_monitor_by_name(egl->window, NULL, connection_type, output_name, &gmon)) {
+        if(!get_monitor_by_name(egl->window, output_name, &gmon)) {
             gsr_log(GSR_LOG_LEVEL_ERROR, "display \"%s\" not found, expected one of:", output_name);
             fprintf(stderr, "  \"screen\"\n");
             if(!capture_use_drm)
                 fprintf(stderr, "  \"screen-direct\"\n");
 
-            monitor_output_callback_userdata userdata;
-            userdata.window = egl->window;
-            for_each_active_monitor_output(egl->window, NULL, connection_type, monitor_output_callback_print, &userdata);
+            for_each_active_monitor_output(egl->window, monitor_output_callback_print, NULL);
             return GSR_ERROR_MONITOR_NOT_FOUND;
         }
     }
 
     return GSR_ERROR_OK;
-}
-
-/* The region is in display server coordinates, so the display server monitor list is used instead of the drm monitor list */
-static gsr_connection_type region_connection_type(const gsr_window *window) {
-    return gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_X11 ? GSR_CONNECTION_X11 : GSR_CONNECTION_WAYLAND;
 }
 
 static bool get_monitor_by_region_center(const gsr_window *window, vec2i region_position, vec2i region_size, char *output_name, size_t output_name_size, vec2i *monitor_pos, vec2i *monitor_size, double *monitor_scale_inverted) {
@@ -184,7 +154,7 @@ static bool get_monitor_by_region_center(const gsr_window *window, vec2i region_
     data.monitor_pos = (vec2i){0, 0};
     data.monitor_size = (vec2i){0, 0};
     data.monitor_scale_inverted = 1.0;
-    for_each_active_monitor_output(window, NULL, region_connection_type(window), get_monitor_by_position_callback, &data);
+    for_each_active_monitor_output(window, get_monitor_by_position_callback, &data);
 
     output_name[0] = '\0';
     if(data.output_name) {
@@ -203,7 +173,7 @@ static int region_get_data(gsr_egl *egl, vec2i *region_size, vec2i *region_posit
     double monitor_scale_inverted = 1.0;
     if(!get_monitor_by_region_center(egl->window, *region_position, *region_size, output_name, output_name_size, &monitor_pos, &monitor_size, &monitor_scale_inverted)) {
         gsr_log(GSR_LOG_LEVEL_ERROR, "the region %dx%d+%d+%d doesn't match any monitor. Available monitors and their regions:", region_size->x, region_size->y, region_position->x, region_position->y);
-        for_each_active_monitor_output(egl->window, NULL, region_connection_type(egl->window), monitor_output_callback_print_region, NULL);
+        for_each_active_monitor_output(egl->window, monitor_output_callback_print_region, NULL);
         return GSR_ERROR_MONITOR_NOT_FOUND;
     }
 
@@ -277,7 +247,7 @@ bool gsr_capture_sources_get_monitor_to_capture(const gsr_capture_sources *self,
 static gsr_capture* create_monitor_capture(const gsr_recorder_settings *settings, gsr_egl *egl, gsr_capture_deps *deps, const gsr_capture_source *capture_source, bool prefer_ximage, int *error) {
     *error = GSR_ERROR_OK;
 
-    if(gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_X11 && prefer_ximage) {
+    if(prefer_ximage) {
         gsr_capture_ximage_params ximage_params;
         memset(&ximage_params, 0, sizeof(ximage_params));
         ximage_params.egl = egl;
@@ -301,21 +271,14 @@ static gsr_capture* create_monitor_capture(const gsr_recorder_settings *settings
             }
         }
 
-        if(!deps->kde_night_light_initialized && gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_WAYLAND) {
-            deps->kde_night_light_initialized = true;
-            deps->kde_night_light = gsr_kde_night_light_create();
-        }
-
         gsr_capture_kms_params kms_params;
         memset(&kms_params, 0, sizeof(kms_params));
         kms_params.egl = egl;
         kms_params.kms_card_path = egl->kms_card_path[0] != '\0' ? egl->kms_card_path : egl->card_path;
         kms_params.x11_cursor = &deps->x11_cursor;
         kms_params.kms_response = &deps->kms_response;
-        kms_params.kde_night_light = deps->kde_night_light;
         kms_params.display_to_capture = capture_source->name;
         kms_params.record_cursor = settings->record_cursor;
-        kms_params.track_damage = settings->framerate_mode == GSR_FRAMERATE_MODE_CONTENT && gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_WAYLAND;
         kms_params.hdr = video_codec_is_hdr(settings->video_codec);
         kms_params.fps = settings->fps;
         kms_params.output_resolution = settings->output_resolution;
@@ -346,17 +309,10 @@ static gsr_capture* create_monitor_capture(const gsr_recorder_settings *settings
 
 static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, gsr_egl *egl, gsr_capture_deps *deps, gsr_capture_source *capture_source, bool prefer_ximage, int *error) {
     bool follow_focused = false;
-    const bool wayland = gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_WAYLAND;
 
     *error = GSR_ERROR_OK;
     gsr_capture *capture = NULL;
     if(capture_source->type == GSR_CAPTURE_SOURCE_TYPE_FOCUSED_WINDOW) {
-        if(wayland) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "GPU Screen Recorder window capture only works in a pure X11 session. Xwayland is not supported. You can record a monitor instead on wayland");
-            *error = GSR_ERROR_UNSUPPORTED;
-            return NULL;
-        }
-
         if(settings->output_resolution.x <= 0 || settings->output_resolution.y <= 0) {
             gsr_log(GSR_LOG_LEVEL_ERROR, "invalid value for option -s '%dx%d' when using -w focused option. expected width and height to be greater than 0", settings->output_resolution.x, settings->output_resolution.y);
             args_parser_print_usage();
@@ -393,12 +349,6 @@ static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, g
                 *error = GSR_ERROR_GENERIC;
             return NULL;
         }
-    } else {
-        if(wayland) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "GPU Screen Recorder window capture only works in a pure X11 session. Xwayland is not supported. You can record a monitor instead on wayland");
-            *error = GSR_ERROR_UNSUPPORTED;
-            return NULL;
-        }
     }
 
     if(!capture) {
@@ -409,7 +359,7 @@ static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, g
         xcomposite_params.window = capture_source->window_id;
         xcomposite_params.follow_focused = follow_focused;
         xcomposite_params.record_cursor = settings->record_cursor;
-        xcomposite_params.popups = settings->record_popups && gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_X11;
+        xcomposite_params.popups = settings->record_popups;
         xcomposite_params.track_damage = settings->framerate_mode == GSR_FRAMERATE_MODE_CONTENT;
         xcomposite_params.output_resolution = settings->output_resolution;
         capture = gsr_capture_xcomposite_create(&xcomposite_params);

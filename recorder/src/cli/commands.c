@@ -21,8 +21,8 @@
 #define GSR_VERSION "unknown"
 #endif
 
-static void list_system_info(bool wayland) {
-    printf("display_server|%s\n", wayland ? "wayland" : "x11");
+static void list_system_info(void) {
+    puts("display_server|x11");
     bool supports_app_audio = false;
 #ifdef GSR_APP_AUDIO
     supports_app_audio = pulseaudio_server_is_pipewire();
@@ -162,48 +162,27 @@ void run_recording_saved_script_async(const char *script_file, const char *video
 }
 
 typedef struct {
-    const gsr_window *window;
     int num_monitors;
 } capture_options_callback;
 
 static void output_monitor_info(const gsr_monitor *monitor, void *userdata) {
     capture_options_callback *options = (capture_options_callback*)userdata;
-    if(gsr_window_get_display_server(options->window) == GSR_DISPLAY_SERVER_WAYLAND) {
-        vec2i monitor_size = monitor->size;
-        gsr_monitor_rotation monitor_rotation = GSR_MONITOR_ROT_0;
-        vec2i monitor_position = {0, 0};
-        drm_monitor_get_display_server_data(options->window, monitor, &monitor_rotation, &monitor_position);
-        if(monitor_rotation == GSR_MONITOR_ROT_90 || monitor_rotation == GSR_MONITOR_ROT_270)
-            {
-            const int tmp = monitor_size.x;
-            monitor_size.x = monitor_size.y;
-            monitor_size.y = tmp;
-        }
-        printf("%.*s|%dx%d\n", monitor->name_len, monitor->name, monitor_size.x, monitor_size.y);
-    } else {
-        printf("%.*s|%dx%d\n", monitor->name_len, monitor->name, monitor->size.x, monitor->size.y);
-    }
+    printf("%.*s|%dx%d\n", monitor->name_len, monitor->name, monitor->size.x, monitor->size.y);
     ++options->num_monitors;
 }
 
 static int list_monitors(const gsr_window *window) {
     capture_options_callback options;
-    options.window = window;
     options.num_monitors = 0;
 
-    const bool is_x11 = gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_X11;
-    const gsr_connection_type connection_type = is_x11 ? GSR_CONNECTION_X11 : GSR_CONNECTION_DRM;
-    for_each_active_monitor_output(window, NULL, connection_type, output_monitor_info, &options);
+    for_each_active_monitor_output(window, output_monitor_info, &options);
 
     return options.num_monitors;
 }
 
 static void list_supported_capture_options(const gsr_window *window) {
-    const bool wayland = gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_WAYLAND;
-    if(!wayland) {
-        puts("window");
-        puts("focused");
-    }
+    puts("window");
+    puts("focused");
 
     const int num_monitors = list_monitors(window);
     if(num_monitors > 0)
@@ -229,12 +208,10 @@ int info_command(void *userdata) {
         return 22;
     }
 
-    const bool wayland = gsr_windowing_is_wayland(&windowing);
-
     av_log_set_level(AV_LOG_FATAL);
 
     puts("section=system_info");
-    list_system_info(wayland);
+    list_system_info();
     if(windowing.egl.gpu_info.is_steam_deck)
         puts("is_steam_deck|yes");
     else

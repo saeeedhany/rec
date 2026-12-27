@@ -283,130 +283,8 @@ uint32_t monitor_identifier_from_type_and_count(int monitor_type_index, int moni
     return ((uint32_t)monitor_type_index << 16) | ((uint32_t)monitor_type_count);
 }
 
-static bool connector_get_property_by_name(int drmfd, drmModeConnectorPtr props, const char *name, uint64_t *result) {
-    for(int i = 0; i < props->count_props; ++i) {
-        drmModePropertyPtr prop = drmModeGetProperty(drmfd, props->props[i]);
-        if(prop) {
-            if(strcmp(name, prop->name) == 0) {
-                *result = props->prop_values[i];
-                drmModeFreeProperty(prop);
-                return true;
-            }
-            drmModeFreeProperty(prop);
-        }
-    }
-    return false;
-}
-
-static void for_each_active_monitor_output_drm(const char *card_path, active_monitor_callback callback, void *userdata) {
-    int fd = open(card_path, O_RDONLY);
-    if(fd == -1) {
-        gsr_log(GSR_LOG_LEVEL_ERROR, "for_each_active_monitor_output_drm failed, failed to open \"%s\", error: %s", card_path, strerror(errno));
-        return;
-    }
-
-    drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1);
-
-    char display_name[256];
-    drmModeResPtr resources = drmModeGetResources(fd);
-    if(resources) {
-        for(int i = 0; i < resources->count_connectors; ++i) {
-            drmModeConnectorPtr connector = drmModeGetConnectorCurrent(fd, resources->connectors[i]);
-            if(!connector)
-                continue;
-
-            if(connector->connection != DRM_MODE_CONNECTED) {
-                drmModeFreeConnector(connector);
-                continue;
-            }
-
-            uint64_t crtc_id = 0;
-            connector_get_property_by_name(fd, connector, "CRTC_ID", &crtc_id);
-
-            drmModeCrtcPtr crtc = drmModeGetCrtc(fd, crtc_id);
-            const char *connection_name = drmModeGetConnectorTypeName(connector->connector_type);
-
-            if(connection_name && crtc_id > 0 && crtc) {
-                const int display_name_len = snprintf(display_name, sizeof(display_name), "%s-%u", connection_name, connector->connector_type_id);
-
-                const gsr_monitor monitor = {
-                    .name = display_name,
-                    .name_len = display_name_len,
-                    .pos = { .x = crtc->x, .y = crtc->y },
-                    .size = { .x = (int)crtc->width, .y = (int)crtc->height },
-                    .logical_pos = { .x = crtc->x, .y = crtc->y },
-                    .logical_size = { .x = (int)crtc->width, .y = (int)crtc->height },
-                    .connector_id = connector->connector_id,
-                    .rotation = GSR_MONITOR_ROT_0,
-                    .monitor_identifier = monitor_identifier_from_type_and_count(connector->connector_type, connector->connector_type_id)
-                };
-                callback(&monitor, userdata);
-            }
-
-            if(crtc)
-                drmModeFreeCrtc(crtc);
-
-            drmModeFreeConnector(connector);
-        }
-        drmModeFreeResources(resources);
-    }
-
-    close(fd);
-}
-
-#define GSR_MAX_MONITORS 32
-#define GSR_MONITOR_NAME_MAX_SIZE 32
-
-typedef struct {
-    active_monitor_callback callback;
-    void *userdata;
-    char monitor_names[GSR_MAX_MONITORS][GSR_MONITOR_NAME_MAX_SIZE];
-    int num_monitor_names;
-} unique_monitor_userdata;
-
-/* TODO: Two gpus can have a monitor with the same name (DP-1 for example), in which case only the monitor on the first gpu can be captured */
-static void unique_monitor_callback(const gsr_monitor *monitor, void *userdata) {
-    unique_monitor_userdata *data = userdata;
-    for(int i = 0; i < data->num_monitor_names; ++i) {
-        if(strcmp(data->monitor_names[i], monitor->name) == 0)
-            return;
-    }
-
-    if(data->num_monitor_names < GSR_MAX_MONITORS) {
-        snprintf(data->monitor_names[data->num_monitor_names], GSR_MONITOR_NAME_MAX_SIZE, "%s", monitor->name);
-        ++data->num_monitor_names;
-    }
-
-    data->callback(monitor, data->userdata);
-}
-
-static void for_each_active_monitor_output_drm_every_card(active_monitor_callback callback, void *userdata) {
-    gsr_dri_cards cards;
-    gsr_dri_cards_get(&cards);
-
-    unique_monitor_userdata unique_userdata;
-    unique_userdata.callback = callback;
-    unique_userdata.userdata = userdata;
-    unique_userdata.num_monitor_names = 0;
-
-    for(int i = 0; i < cards.num_cards; ++i) {
-        for_each_active_monitor_output_drm(cards.paths[i], unique_monitor_callback, &unique_userdata);
-    }
-}
-
-void for_each_active_monitor_output(const gsr_window *window, const char *card_path, gsr_connection_type connection_type, active_monitor_callback callback, void *userdata) {
-    switch(connection_type) {
-        case GSR_CONNECTION_X11:
-        case GSR_CONNECTION_WAYLAND:
-            gsr_window_for_each_active_monitor_output_cached(window, callback, userdata);
-            break;
-        case GSR_CONNECTION_DRM:
-            if(card_path && card_path[0] != '\0')
-                for_each_active_monitor_output_drm(card_path, callback, userdata);
-            else
-                for_each_active_monitor_output_drm_every_card(callback, userdata);
-            break;
-    }
+void for_each_active_monitor_output(const gsr_window *window, active_monitor_callback callback, void *userdata) {
+    gsr_window_for_each_active_monitor_output_cached(window, callback, userdata);
 }
 
 static void get_monitor_by_name_callback(const gsr_monitor *monitor, void *userdata) {
@@ -423,13 +301,13 @@ static void get_monitor_by_name_callback(const gsr_monitor *monitor, void *userd
     }
 }
 
-bool get_monitor_by_name(const gsr_window *window, const char *card_path, gsr_connection_type connection_type, const char *name, gsr_monitor *monitor) {
+bool get_monitor_by_name(const gsr_window *window, const char *name, gsr_monitor *monitor) {
     get_monitor_by_name_userdata userdata;
     userdata.name = name;
     userdata.name_len = strlen(name);
     userdata.monitor = monitor;
     userdata.found_monitor = false;
-    for_each_active_monitor_output(window, card_path, connection_type, get_monitor_by_name_callback, &userdata);
+    for_each_active_monitor_output(window, get_monitor_by_name_callback, &userdata);
     return userdata.found_monitor;
 }
 
@@ -481,26 +359,8 @@ static bool drm_get_active_connector_card_path(uint32_t connector_id, int connec
     return false;
 }
 
-static bool drm_get_monitor_card_path(const gsr_window *window, const char *monitor_name, char *card_path) {
-    gsr_dri_cards cards;
-    gsr_dri_cards_get(&cards);
-
-    for(int i = 0; i < cards.num_cards; ++i) {
-        gsr_monitor monitor;
-        if(get_monitor_by_name(window, cards.paths[i], GSR_CONNECTION_DRM, monitor_name, &monitor)) {
-            snprintf(card_path, GSR_DRI_CARD_PATH_MAX_SIZE, "%s", cards.paths[i]);
-            return true;
-        }
-    }
-
-    return false;
-}
-
 bool gsr_get_monitor_card_path(const gsr_window *window, const char *monitor_name, char *card_path) {
     card_path[0] = '\0';
-    if(gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_WAYLAND)
-        return drm_get_monitor_card_path(window, monitor_name, card_path);
-
     const uint32_t connector_id = x11_get_prime_output_connector_id(gsr_window_get_display(window), monitor_name);
     return connector_id != 0 && drm_get_active_connector_card_path(connector_id, get_connector_type_by_name(monitor_name), card_path);
 }
@@ -511,15 +371,6 @@ typedef struct {
     vec2i position;
     bool match_found;
 } get_monitor_by_connector_id_userdata;
-
-static void get_monitor_by_name_wayland_callback(const gsr_monitor *monitor, void *userdata) {
-    get_monitor_by_connector_id_userdata *data = (get_monitor_by_connector_id_userdata*)userdata;
-    if(monitor->name && data->monitor->name && strcmp(monitor->name, data->monitor->name) == 0) {
-        data->rotation = monitor->rotation;
-        data->position = monitor->pos;
-        data->match_found = true;
-    }
-}
 
 static void get_monitor_by_connector_id_callback(const gsr_monitor *monitor, void *userdata) {
     get_monitor_by_connector_id_userdata *data = (get_monitor_by_connector_id_userdata*)userdata;
@@ -546,42 +397,15 @@ bool drm_monitor_get_display_server_data(const gsr_window *window, const gsr_mon
     *monitor_rotation = GSR_MONITOR_ROT_0;
     *monitor_position = (vec2i){0, 0};
 
-    if(gsr_window_get_display_server(window) == GSR_DISPLAY_SERVER_WAYLAND) {
-        {
-            get_monitor_by_connector_id_userdata userdata;
-            userdata.monitor = monitor;
-            userdata.rotation = GSR_MONITOR_ROT_0;
-            userdata.position = (vec2i){0, 0};
-            userdata.match_found = false;
-            gsr_window_for_each_active_monitor_output_cached(window, get_monitor_by_name_wayland_callback, &userdata);
-            if(userdata.match_found) {
-                *monitor_rotation = userdata.rotation;
-                *monitor_position = userdata.position;
-                return true;
-            }
-        }
-        {
-            get_monitor_by_connector_id_userdata userdata;
-            userdata.monitor = monitor;
-            userdata.rotation = GSR_MONITOR_ROT_0;
-            userdata.position = (vec2i){0, 0};
-            userdata.match_found = false;
-            gsr_window_for_each_active_monitor_output_cached(window, get_monitor_by_connector_id_callback, &userdata);
-            *monitor_rotation = userdata.rotation;
-            *monitor_position = userdata.position;
-            return userdata.match_found;
-        }
-    } else {
-        get_monitor_by_connector_id_userdata userdata;
-        userdata.monitor = monitor;
-        userdata.rotation = GSR_MONITOR_ROT_0;
-        userdata.position = (vec2i){0, 0};
-        userdata.match_found = false;
-        gsr_window_for_each_active_monitor_output_cached(window, get_monitor_by_connector_id_callback, &userdata);
-        *monitor_rotation = userdata.rotation;
-        *monitor_position = userdata.position;
-        return userdata.match_found;
-    }
+    get_monitor_by_connector_id_userdata userdata;
+    userdata.monitor = monitor;
+    userdata.rotation = GSR_MONITOR_ROT_0;
+    userdata.position = (vec2i){0, 0};
+    userdata.match_found = false;
+    gsr_window_for_each_active_monitor_output_cached(window, get_monitor_by_connector_id_callback, &userdata);
+    *monitor_rotation = userdata.rotation;
+    *monitor_position = userdata.position;
+    return userdata.match_found;
 }
 
 bool gl_get_gpu_info(gsr_egl *egl, gsr_gpu_info *info) {
@@ -903,7 +727,6 @@ vec2i gsr_capture_get_target_position(vec2i output_size, gsr_capture_metadata *c
     target_pos.y += capture_metadata->position.y;
     return target_pos;
 }
-
 
 unsigned int gl_create_texture(gsr_egl *egl, int width, int height, int internal_format, unsigned int format, int filter) {
     unsigned int texture_id = 0;

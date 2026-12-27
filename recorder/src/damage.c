@@ -70,10 +70,6 @@ bool gsr_damage_init(gsr_damage *self, gsr_egl *egl, gsr_cursor *cursor, bool tr
     self->track_cursor = track_cursor;
     self->cursor = cursor;
 
-    if(gsr_window_get_display_server(egl->window) != GSR_DISPLAY_SERVER_X11) {
-        gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_damage_init: damage tracking is not supported on wayland");
-        return false;
-    }
     self->display = gsr_window_get_display(egl->window);
 
     if(!XDamageQueryExtension(self->display, &self->damage_event, &self->damage_error)) {

@@ -913,24 +913,22 @@ int gsr_recorder_run(gsr_recorder *self) {
 
     memset(&self->damage, 0, sizeof(self->damage));
     if(self->settings.framerate_mode == GSR_FRAMERATE_MODE_CONTENT && self->capture_sources->num_items > 0) {
-        if(gsr_window_get_display_server(self->window) == GSR_DISPLAY_SERVER_X11) {
-            gsr_damage_init(&self->damage, self->egl, &self->capture_deps->x11_cursor, self->settings.record_cursor);
-            self->use_damage_tracking = true;
+        gsr_damage_init(&self->damage, self->egl, &self->capture_deps->x11_cursor, self->settings.record_cursor);
+        self->use_damage_tracking = true;
 
-            for(size_t i = 0; i < self->capture_sources->num_items; ++i) {
-                const gsr_capture_source *capture_source = &self->capture_sources->items[i];
-                switch(capture_source->type) {
-                    case GSR_CAPTURE_SOURCE_TYPE_WINDOW:
-                        gsr_damage_start_tracking_window(&self->damage, capture_source->window_id);
-                        break;
-                    case GSR_CAPTURE_SOURCE_TYPE_MONITOR:
-                    case GSR_CAPTURE_SOURCE_TYPE_REGION:
-                        // TODO: When capturing a region only track damage in that region
-                        gsr_damage_start_tracking_monitor(&self->damage, capture_source->name);
-                        break;
-                    default:
-                        break;
-                }
+        for(size_t i = 0; i < self->capture_sources->num_items; ++i) {
+            const gsr_capture_source *capture_source = &self->capture_sources->items[i];
+            switch(capture_source->type) {
+                case GSR_CAPTURE_SOURCE_TYPE_WINDOW:
+                    gsr_damage_start_tracking_window(&self->damage, capture_source->window_id);
+                    break;
+                case GSR_CAPTURE_SOURCE_TYPE_MONITOR:
+                case GSR_CAPTURE_SOURCE_TYPE_REGION:
+                    // TODO: When capturing a region only track damage in that region
+                    gsr_damage_start_tracking_monitor(&self->damage, capture_source->name);
+                    break;
+                default:
+                    break;
             }
         }
     }

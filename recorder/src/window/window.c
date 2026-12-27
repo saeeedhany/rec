@@ -16,10 +16,6 @@ XEvent* gsr_window_get_event_data(gsr_window *self) {
     return NULL;
 }
 
-gsr_display_server gsr_window_get_display_server(const gsr_window *self) {
-    return self->get_display_server();
-}
-
 void* gsr_window_get_display(const gsr_window *self) {
     return self->get_display(self);
 }
@@ -30,10 +26,4 @@ void* gsr_window_get_window(gsr_window *self) {
 
 void gsr_window_for_each_active_monitor_output_cached(const gsr_window *self, active_monitor_callback callback, void *userdata) {
     self->for_each_active_monitor_output_cached(self, callback, userdata);
-}
-
-bool gsr_window_get_monitor_hdr_info(const gsr_window *self, const char *monitor_name, gsr_monitor_hdr_info *hdr_info) {
-    if(self->get_monitor_hdr_info)
-        return self->get_monitor_hdr_info(self, monitor_name, hdr_info);
-    return false;
 }

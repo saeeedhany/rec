@@ -240,17 +240,11 @@ static void install_signal_handlers(void) {
 }
 
 static void set_display_server_environment_variables(void) {
-    /* Some users dont have properly setup environments (no display manager that does systemctl --user import-environment DISPLAY WAYLAND_DISPLAY) */
+    /* Some users dont have properly setup environments (no display manager that does systemctl --user import-environment DISPLAY) */
     const char *display = getenv("DISPLAY");
     if(!display) {
         display = ":0";
         setenv("DISPLAY", display, true);
-    }
-
-    const char *wayland_display = getenv("WAYLAND_DISPLAY");
-    if(!wayland_display) {
-        wayland_display = "wayland-0";
-        setenv("WAYLAND_DISPLAY", wayland_display, true);
     }
 }
 
@@ -636,7 +630,7 @@ static int run(args_parser *arg_parser) {
         goto done;
     }
 
-    if(!gsr_windowing_is_wayland(&windowing) && video_codec_is_hdr(arg_parser->settings.video_codec) &&
+    if(video_codec_is_hdr(arg_parser->settings.video_codec) &&
         !gsr_capture_sources_supports_hdr(&capture_sources, monitor_capture_use_drm(&windowing.egl)))
     {
         gsr_log(GSR_LOG_LEVEL_WARNING, "hdr is only supported on x11 when capturing monitors with amd/intel gpus, the video will be recorded in sdr");

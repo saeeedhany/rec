@@ -117,10 +117,6 @@ static XEvent* gsr_window_x11_get_event_data(gsr_window *window) {
     return &self->xev;
 }
 
-static gsr_display_server gsr_window_x11_get_display_server(void) {
-    return GSR_DISPLAY_SERVER_X11;
-}
-
 static void* gsr_window_x11_get_display(const gsr_window *window) {
     const gsr_window_x11 *self = window->priv;
     return self->display;
@@ -172,7 +168,6 @@ gsr_window* gsr_window_x11_create(Display *display) {
         .destroy = gsr_window_x11_destroy,
         .process_event = gsr_window_x11_process_event,
         .get_event_data = gsr_window_x11_get_event_data,
-        .get_display_server = gsr_window_x11_get_display_server,
         .get_display = gsr_window_x11_get_display,
         .get_window = gsr_window_x11_get_window,
         .for_each_active_monitor_output_cached = gsr_window_x11_for_each_active_monitor_output_cached,

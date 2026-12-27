@@ -43,12 +43,6 @@ typedef struct {
 } gsr_monitor_hdr_info;
 
 typedef enum {
-    GSR_CONNECTION_X11,
-    GSR_CONNECTION_WAYLAND,
-    GSR_CONNECTION_DRM,
-} gsr_connection_type;
-
-typedef enum {
     GSR_VIDEO_QUALITY_MEDIUM,
     GSR_VIDEO_QUALITY_HIGH,
     GSR_VIDEO_QUALITY_VERY_HIGH,

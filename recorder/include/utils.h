@@ -15,12 +15,12 @@ typedef struct gsr_capture_metadata gsr_capture_metadata;
 typedef struct {
     const char *name;
     int name_len;
-    vec2i pos; /* This is 0, 0 on wayland. Use |drm_monitor_get_display_server_data| to get the position */
+    vec2i pos; /* This is 0, 0 for drm monitors. Use |drm_monitor_get_display_server_data| to get the position */
     vec2i size;
     vec2i logical_pos;
     vec2i logical_size;
     uint32_t connector_id; /* Only on x11 and drm */
-    gsr_monitor_rotation rotation; /* Only on x11 and wayland */
+    gsr_monitor_rotation rotation; /* Only on x11 */
     uint32_t monitor_identifier; /* On x11 this is the crtc id */
 } gsr_monitor;
 
@@ -48,9 +48,8 @@ bool generate_random_characters_standard_alphabet(char *buffer, int buffer_size)
 typedef void (*active_monitor_callback)(const gsr_monitor *monitor, void *userdata);
 void for_each_active_monitor_output_x11_not_cached(Display *display, active_monitor_callback callback, void *userdata);
 bool x11_primary_provider_is_nvidia(Display *display);
-/* |card_path| is only used when |connection_type| is |GSR_CONNECTION_DRM|. Every gpu is used when |card_path| is NULL or empty */
-void for_each_active_monitor_output(const gsr_window *window, const char *card_path, gsr_connection_type connection_type, active_monitor_callback callback, void *userdata);
-bool get_monitor_by_name(const gsr_window *window, const char *card_path, gsr_connection_type connection_type, const char *name, gsr_monitor *monitor);
+void for_each_active_monitor_output(const gsr_window *window, active_monitor_callback callback, void *userdata);
+bool get_monitor_by_name(const gsr_window *window, const char *name, gsr_monitor *monitor);
 bool drm_monitor_get_display_server_data(const gsr_window *window, const gsr_monitor *monitor, gsr_monitor_rotation *monitor_rotation, vec2i *monitor_position);
 
 /* The display server coordinates are scaled when the monitor is scaled (xrandr --output DP-1 --scale 1.5) while the drm framebuffer the monitor scans out is not */

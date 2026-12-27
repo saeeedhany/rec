@@ -26,7 +26,6 @@ src = [
     'src/codec_query/vulkan.c',
     'src/window/window.c',
     'src/window/x11.c',
-    'src/window/wayland.c',
     'src/replay_buffer/replay_buffer.c',
     'src/replay_buffer/replay_buffer_ram.c',
     'src/replay_buffer/replay_buffer_disk.c',
@@ -58,19 +57,13 @@ src = [
     'src/library_loader.c',
     'src/cursor.c',
     'src/damage.c',
-    'src/kms_damage.c',
     'src/image_writer.c',
     'src/args_parser.c',
-    'src/kde_night_light.c',
     'src/defs.c',
     'src/plugins.c',
-    'src/wayland_host_bridge.c',
     'src/sound.c',
     'src/cli/main.c',
 ]
-
-subdir('protocol')
-src += protocol_src
 
 cc = meson.get_compiler('c')
 m_dep = cc.find_library('m', required : true)
@@ -112,9 +105,6 @@ dep = [
     dependency('libva'),
     dependency('libva-drm'),
     dependency('libdrm'),
-    dependency('wayland-egl'),
-    dependency('wayland-client'),
-    dependency('dbus-1'),
 ]
 
 if build_machine.system() == 'linux'
