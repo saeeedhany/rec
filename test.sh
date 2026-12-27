@@ -11,6 +11,12 @@ mkdir "$tmp/bin" "$tmp/lib" "$tmp/run" "$tmp/home"
 
 cat > "$tmp/lib/gpu-screen-recorder" <<'FAKE'
 #!/bin/bash
+if [ -z "$UNBLOCKED" ]; then
+	export UNBLOCKED=1
+	exec python3 -c 'import os, signal, sys
+signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGRTMIN + 7, signal.SIGRTMIN + 8})
+os.execv(sys.argv[1], sys.argv[1:])' "$0" "$@"
+fi
 printf '%s\n' "$*" > "$T/args"
 for last; do :; done
 case "$(cat "$T/behave" 2>/dev/null)" in
@@ -19,6 +25,8 @@ early) echo data > "$last"; echo "gsr error: window closed" >&2; exit 3 ;;
 esac
 trap 'echo data > "$last"; exit 0' INT
 trap 'echo paused >> "$T/pause"' USR2
+trap 'echo on >> "$T/mic"' RTMIN+7
+trap 'echo off >> "$T/mic"' RTMIN+8
 echo ready > "$T/ready"
 while :; do sleep 0.02; done
 FAKE
@@ -84,7 +92,7 @@ check "full names a monitor" 'grep -q -- "-w screen" "$T/args"'
 check "full saves one mp4" '[ "$(ls "$HOME/videos" | grep -c "^rec_.*mp4$")" = 1 ]'
 check "full exits 0 and notifies" '[ $code = 0 ] && grep -q "recording saved" "$T/notes"'
 check "start message comes first with a timeout" 'head -1 "$T/notes" | grep -q -- "-t 20 -- recording starts now super + ctrl + s to stop"'
-check "audio passed" 'grep -q -- "-a default_output" "$T/args"'
+check "audio passed" 'grep -q -- "-a volume:100:default_output" "$T/args"'
 
 reset; begin select; drag 100 100 300 251; finish
 check "drag gives region with even size" 'grep -q -- "-w 200x152+100+100" "$T/args"'
@@ -134,11 +142,11 @@ check "state file is removed at the end" '[ ! -e "$T/run/rec.state" ]'
 reset; "$bin" mic 2>/dev/null
 check "mic turns on and says so" 'grep -q "microphone on" "$T/notes"'
 begin full; finish
-check "mic is recorded and announced" 'grep -q -- "-a default_output|default_input" "$T/args" && grep -q "to stop, microphone on" "$T/notes"'
-reset; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/dev/null; finish
-check "mic change while recording waits for the next one" 'grep -q "microphone off from the next recording" "$T/notes" && [ $code = 0 ]'
+check "mic is recorded and announced" 'grep -q -- "-mic yes -a .*mic:default_input" "$T/args" && grep -q "to stop, microphone on" "$T/notes"'
+reset; rm -f "$T/mic"; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/dev/null; wait_for "grep -q off $T/mic"; "$bin" mic 2>/dev/null; wait_for "grep -q on $T/mic"; "$bin" mic 2>/dev/null; wait_for "test \$(wc -l < $T/mic) = 3"; finish
+check "mic switches while recording" '[ "$(tr "\n" " " < "$T/mic")" = "off on off " ] && grep -q "microphone on in this recording" "$T/notes" && [ $code = 0 ]'
 reset; begin full; finish
-check "mic is off again" 'grep -q -- "-a default_output -o" "$T/args" && ! grep -q microphone "$T/notes"'
+check "mic is off again" 'grep -q -- "-mic no -a" "$T/args" && ! grep -q microphone "$T/notes"'
 sed -i 's/popups *=.*/popups = 0;/' "$T/src/config.h"; make -s -C "$T/src" LIBDIR="$T/lib" rec
 reset; begin select; drag $((X + 20)) $((Y + 20)) $((X + 20)) $((Y + 20)); finish
 check "popups can be turned off for a window" 'grep -q -- "-popups no" "$T/args"'

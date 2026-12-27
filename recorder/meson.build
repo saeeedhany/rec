@@ -155,7 +155,12 @@ add_project_arguments('-DGSR_VERSION="' + meson.project_version() + '"', languag
 
 executable('gsr-kms-server', 'kms/server/kms_server.c', dependencies : dependency('libdrm'), c_args : '-fstack-protector-all', install : true)
 executable('gsr-cli', ['tools/gsr-cli/main.c', 'src/json.c', 'src/log.c'], install : true)
-executable('gpu-screen-recorder', src, dependencies : dep, build_rpath : ffmpeg_build_rpath, install : true)
+link_args = []
+if ffmpeg_static
+    link_args += meson.get_compiler('c').get_supported_link_arguments('-flto=auto')
+endif
+
+executable('gpu-screen-recorder', src, dependencies : dep, link_args : link_args, build_rpath : ffmpeg_build_rpath, install : true)
 
 install_headers('plugin/plugin.h', install_dir : 'include/gsr')
 install_man('gpu-screen-recorder.1', 'gsr-cli.1', 'gsr-kms-server.1')

@@ -30,6 +30,8 @@ typedef struct {
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MAXARGS 128
+#define MICON (SIGRTMIN + 7)
+#define MICOFF (SIGRTMIN + 8)
 
 typedef struct {
 	int x, y, w, h;
@@ -667,15 +669,21 @@ announce(void)
 }
 
 static int
-supervise(pid_t pid)
+supervise(pid_t pid, int mic)
 {
 	time_t begin = time(NULL), elapsed = 0;
 	int status = 0, paused = 0, sig;
 
 	writestate("running", pid, begin);
+	if (micon() != mic)
+		kill(pid, micon() ? MICON : MICOFF);
 	while (waitpid(pid, &status, WNOHANG) != pid) {
 		if ((sig = sigwaitinfo(&sigs, NULL)) < 0 || sig == SIGCHLD)
 			continue;
+		if (sig == SIGUSR1) {
+			kill(pid, micon() ? MICON : MICOFF);
+			continue;
+		}
 		if (sig != SIGUSR2) {
 			kill(pid, SIGINT);
 			continue;
@@ -697,12 +705,13 @@ supervise(pid_t pid)
 static int
 record(const Target *t)
 {
-	const char *argv[MAXARGS], **sources = micon() ? micaudio : audio;
+	const char *argv[MAXARGS];
 	char file[PATH_MAX], why[1024];
 	struct stat st;
+	sigset_t micsigs;
 	pid_t pid, self = getpid();
 	size_t n = 0, i;
-	int fd, status = 0, saved;
+	int fd, status = 0, saved, mic = micon();
 
 	makename(file, sizeof(file));
 	argv[n++] = recorder;
@@ -722,9 +731,11 @@ record(const Target *t)
 		argv[n++] = "-popups";
 		argv[n++] = "no";
 	}
-	for (i = 0; sources[i] && n < MAXARGS - 5; i++) {
+	argv[n++] = "-mic";
+	argv[n++] = mic ? "yes" : "no";
+	for (i = 0; audio[i] && n < MAXARGS - 5; i++) {
 		argv[n++] = "-a";
-		argv[n++] = sources[i];
+		argv[n++] = audio[i];
 	}
 	for (i = 0; extraargs[i] && n < MAXARGS - 3; i++)
 		argv[n++] = extraargs[i];
@@ -743,12 +754,16 @@ record(const Target *t)
 			dup2(fd, STDERR_FILENO);
 			close(fd);
 		}
+		sigemptyset(&micsigs);
+		sigaddset(&micsigs, MICON);
+		sigaddset(&micsigs, MICOFF);
+		sigprocmask(SIG_BLOCK, &micsigs, NULL);
 		sigprocmask(SIG_UNBLOCK, &sigs, NULL);
 		execvp(argv[0], (char **)argv);
 		fprintf(stderr, "error: cannot run %s: %s\n", argv[0], strerror(errno));
 		_exit(127);
 	}
-	status = supervise(pid);
+	status = supervise(pid, mic);
 
 	saved = !stat(file, &st) && st.st_size > 0;
 	if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && saved) {
@@ -800,10 +815,10 @@ togglemic(void)
 	} else if (unlink(micpath) < 0) {
 		die("cannot remove %s: %s", micpath, strerror(errno));
 	}
-	if ((fd = lock(&owner)) < 0)
-		when = "from the next recording";
-	else
+	if ((fd = lock(&owner)) >= 0)
 		close(fd);
+	else if (owner > 0 && !access(statepath, F_OK) && !kill(owner, SIGUSR1))
+		when = "in this recording";
 	notify(on ? "microphone on" : "microphone off", when);
 	return 0;
 }
@@ -839,6 +854,7 @@ main(int argc, char *argv[])
 	sigaddset(&sigs, SIGINT);
 	sigaddset(&sigs, SIGTERM);
 	sigaddset(&sigs, SIGHUP);
+	sigaddset(&sigs, SIGUSR1);
 	sigaddset(&sigs, SIGUSR2);
 	sigaddset(&sigs, SIGCHLD);
 	if (argc == 2) {

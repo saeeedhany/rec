@@ -17,7 +17,7 @@ Record the screen on dwm with one key press: pick a target, record, press again 
 2. `rec area`: click a window to record the screen area it occupies. The area does not follow the window.
 3. `rec full`: record the monitor under the pointer.
 4. `rec last`: record the last target again. It is kept in `$XDG_RUNTIME_DIR/rec.last` until logout. A closed window is refused, even if its id now belongs to another program.
-5. `rec mic`: turn the microphone on or off for the next recordings. `$XDG_RUNTIME_DIR/rec.mic` exists while it is on, so it is off after logout.
+5. `rec mic`: turn the microphone on or off, also in the middle of a recording. `$XDG_RUNTIME_DIR/rec.mic` exists while it is on, so it is off after logout.
 6. `rec pause`: pause or resume.
 7. `rec stop`: stop and save.
 
@@ -96,7 +96,9 @@ Steps:
 2. Build in the resize fix and popups. Done, see below.
 3. Install it as the only recorder, with its own permission helper for screen capture. Done.
 4. Remove what is not used here, such as Wayland, webcam and streaming, with NVIDIA capture last.
-5. Add features, such as microphone volume and switching the microphone while recording.
+5. Add features, such as instant replay, a time limit and trimming.
+
+The microphone is opened when it is turned on and closed when it is turned off, with silence in between. Keeping it open would show it as in use and switch Bluetooth headsets to call quality. Turning it on or off fades over one audio frame to avoid clicks. `rec mic` signals the running `rec`, which sends SIGRTMIN+7 (on) or SIGRTMIN+8 (off) to the recorder. The two signals carry the wanted state, so a repeated one does no harm.
 
 The helper is a separate root owned file in `/usr/local/bin`, because a file with that permission should not sit in a folder the user can write to. Without it, the recorder uses `gsr-kms-server` from the package if that is installed.
 

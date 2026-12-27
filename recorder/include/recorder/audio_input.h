@@ -16,6 +16,8 @@ typedef enum {
 typedef struct {
     char name[GSR_AUDIO_INPUT_NAME_MAX_SIZE];
     gsr_audio_input_type type;
+    bool microphone;
+    int volume;
     bool inverted;
 } gsr_audio_input;
 

@@ -7,8 +7,7 @@ static const char *quality     = "very_high";
 static const char *cursor      = "yes";
 static const int popups        = 1;
 
-static const char *audio[]     = { "default_output", NULL };
-static const char *micaudio[]  = { "default_output|default_input", NULL };
+static const char *audio[]     = { "volume:100:default_output|volume:100:mic:default_input", NULL };
 static const char *extraargs[] = { NULL };
 static const char *notifycmd[] = { "notify-send", "-a", "rec", "-u", "low", NULL };
 

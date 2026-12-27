@@ -33,7 +33,9 @@ A short message says how to stop, and recording waits until it is gone. If you c
 
 When a recording is saved, the notification offers play, copy file, open folder and trash. With dunst, middle click it to open the menu. Dunst needs a working `dmenu` setting for that. Change the choices in `actions`: each one is a label and a shell command, and `$1` is the saved file. The defaults use mpv, xclip, st, nnn and gio.
 
-The microphone is off until you run `rec mic`, and it is off again after you log out. The start message says when it is on. A change during a recording applies to the next one. `audio` lists what is recorded with the microphone off, and `micaudio` with it on. Sources joined with `|` are mixed into one track.
+The microphone is off until you run `rec mic`, and it is off again after you log out. The start message says when it is on. You can switch it in the middle of a recording, and the microphone is only open while it is on.
+
+`audio` lists what is recorded. Sources joined with `|` are mixed into one track, and `mic:` marks the one that `rec mic` switches. `volume:100:` is the volume in percent. Lower the numbers if a loud mix sounds distorted, or raise the microphone if your voice is too quiet.
 
 To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 

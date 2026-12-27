@@ -17,6 +17,7 @@
 
 #define AUDIO_MAX_MISSING_FRAMES_WITHOUT_DATA 5
 #define AUDIO_MAX_EXCESS_FRAMES 3
+#define MICROPHONE_REOPEN_SECONDS 5.0
 
 int gsr_audio_init_filter_graph(AVCodecContext *audio_codec_context, AVFilterGraph **graph, AVFilterContext **sink, AVFilterContext **src_filter_ctx, size_t num_sources) {
     char ch_layout[64];
@@ -211,6 +212,65 @@ static bool audio_device_write_silence(gsr_audio_resampler *resampler, const uin
     return true;
 }
 
+static bool audio_device_open(gsr_audio_device_capture *device, const AVCodecContext *codec_context) {
+    char description[GSR_AUDIO_INPUT_NAME_MAX_SIZE + 8];
+    snprintf(description, sizeof(description), "gsr-%s", device->audio_input.name);
+    return sound_device_get_by_name(&device->sound_device, description, device->audio_input.name, description, device->num_channels, codec_context->frame_size, audio_codec_context_get_audio_format(codec_context)) == 0;
+}
+
+static float audio_device_get_target_gain(gsr_audio_capture *self, const gsr_audio_device_capture *device) {
+    if(device->audio_input.microphone && !atomic_load(&self->microphone_enabled))
+        return 0.0f;
+    return device->audio_input.volume / 100.0f;
+}
+
+static void audio_device_update_microphone(gsr_audio_capture *self, gsr_audio_track *track, gsr_audio_device_capture *device, bool paused) {
+    if(!device->audio_input.microphone)
+        return;
+
+    const bool enabled = atomic_load(&self->microphone_enabled);
+    if(!enabled) {
+        device->next_open_time = 0.0;
+        if(device->sound_device.handle && (device->gain <= 0.0f || paused)) {
+            sound_device_close(&device->sound_device);
+            device->gain = 0.0f;
+        }
+    } else if(!device->sound_device.handle && clock_get_monotonic_seconds() >= device->next_open_time) {
+        device->gain = 0.0f;
+        if(!audio_device_open(device, track->codec_context))
+            device->next_open_time = clock_get_monotonic_seconds() + MICROPHONE_REOPEN_SECONDS;
+    }
+}
+
+static void audio_apply_gain(void *buffer, int num_frames, int num_channels, gsr_audio_format format, float from, float to) {
+    if(from == 1.0f && to == 1.0f)
+        return;
+
+    for(int i = 0; i < num_frames; ++i) {
+        const double gain = from + (to - from) * (double)(i + 1) / (double)num_frames;
+        for(int j = 0; j < num_channels; ++j) {
+            const int index = i * num_channels + j;
+            switch(format) {
+                case GSR_AUDIO_FORMAT_S16: {
+                    int16_t *sample = (int16_t*)buffer + index;
+                    *sample = lrint(fmax(INT16_MIN, fmin(INT16_MAX, *sample * gain)));
+                    break;
+                }
+                case GSR_AUDIO_FORMAT_S32: {
+                    int32_t *sample = (int32_t*)buffer + index;
+                    *sample = llrint(fmax(INT32_MIN, fmin(INT32_MAX, *sample * gain)));
+                    break;
+                }
+                case GSR_AUDIO_FORMAT_F32: {
+                    float *sample = (float*)buffer + index;
+                    *sample = *sample * gain;
+                    break;
+                }
+            }
+        }
+    }
+}
+
 static void* audio_device_thread(void *userdata) {
     const gsr_audio_device_thread_userdata *thread_userdata = userdata;
     gsr_audio_capture *self = thread_userdata->audio_capture;
@@ -218,7 +278,6 @@ static void* audio_device_thread(void *userdata) {
     gsr_audio_device_capture *device = thread_userdata->device;
     gsr_recording_clock *clock = self->clock;
     const atomic_int *running = self->running;
-    const bool has_sound_device = device->sound_device.handle != NULL;
 
     const int frame_size = track->codec_context->frame_size;
     const int sample_rate = track->codec_context->sample_rate;
@@ -232,10 +291,13 @@ static void* audio_device_thread(void *userdata) {
 
     /* The sound device is opened before the recording starts, so it can contain old audio from before the recording started.
        Discard it so the recording doesn't start with old audio. */
-    if(has_sound_device)
+    if(device->sound_device.handle)
         sound_device_flush(&device->sound_device);
 
     while(atomic_load(running)) {
+        audio_device_update_microphone(self, track, device, gsr_recording_clock_is_paused(clock));
+        const bool has_sound_device = device->sound_device.handle != NULL;
+
         void *sound_buffer;
         int sound_buffer_size = -1;
         double latency_seconds = 0.0;
@@ -244,6 +306,11 @@ static void* audio_device_thread(void *userdata) {
             sound_buffer_size = sound_device_read_next_chunk(&device->sound_device, &sound_buffer, frame_duration_seconds * 2.0, &latency_seconds);
 
         const bool got_audio_data = sound_buffer_size >= 0;
+        const float target_gain = audio_device_get_target_gain(self, device);
+        if(got_audio_data)
+            audio_apply_gain(sound_buffer, sound_buffer_size, device->num_channels, audio_codec_context_get_audio_format(track->codec_context), device->gain, target_gain);
+        device->gain = target_gain;
+
         const double this_audio_frame_time = gsr_recording_clock_get_time(clock) - latency_seconds;
 
         if(gsr_recording_clock_is_paused(clock)) {
@@ -328,11 +395,12 @@ static void* amix_thread(void *userdata) {
     return NULL;
 }
 
-int gsr_audio_capture_init(gsr_audio_capture *self, gsr_encoder *encoder, gsr_recording_clock *clock, const atomic_int *running) {
+int gsr_audio_capture_init(gsr_audio_capture *self, gsr_encoder *encoder, gsr_recording_clock *clock, const atomic_int *running, bool microphone_enabled) {
     memset(self, 0, sizeof(*self));
     self->encoder = encoder;
     self->clock = clock;
     self->running = running;
+    atomic_init(&self->microphone_enabled, microphone_enabled);
 
     if(pthread_mutex_init(&self->filter_mutex, NULL) != 0) {
         gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_audio_capture_init: failed to initialize mutex");
@@ -455,6 +523,10 @@ void gsr_audio_capture_flush(gsr_audio_capture *self) {
     av_frame_free(&aframe);
 }
 
+void gsr_audio_capture_set_microphone(gsr_audio_capture *self, bool enabled) {
+    atomic_store(&self->microphone_enabled, enabled);
+}
+
 void gsr_audio_capture_lock_filter(gsr_audio_capture *self) {
     pthread_mutex_lock(&self->filter_mutex);
 }
@@ -472,7 +544,7 @@ static int audio_track_alloc_devices(gsr_audio_track *self, size_t num_devices) 
     return GSR_ERROR_OK;
 }
 
-int gsr_audio_track_init_device_inputs(gsr_audio_track *self, const gsr_merged_audio_inputs *merged_audio_inputs, AVCodecContext *audio_codec_context, int num_channels, double num_audio_frames_shift, AVFilterContext **src_filter_ctx, bool use_amix) {
+int gsr_audio_track_init_device_inputs(gsr_audio_track *self, const gsr_merged_audio_inputs *merged_audio_inputs, AVCodecContext *audio_codec_context, int num_channels, double num_audio_frames_shift, AVFilterContext **src_filter_ctx, bool use_amix, bool microphone_enabled) {
     const int alloc_result = audio_track_alloc_devices(self, merged_audio_inputs->num_items);
     if(alloc_result != GSR_ERROR_OK)
         return alloc_result;
@@ -483,13 +555,14 @@ int gsr_audio_track_init_device_inputs(gsr_audio_track *self, const gsr_merged_a
         device->audio_input = *audio_input;
         device->src_filter_ctx = use_amix ? src_filter_ctx[i] : NULL;
 
-        if(audio_input->name[0] == '\0') {
+        device->num_channels = num_channels;
+        device->gain = audio_input->volume / 100.0f;
+
+        if(audio_input->name[0] == '\0' || (audio_input->microphone && !microphone_enabled)) {
             device->sound_device.handle = NULL;
             device->sound_device.frames = 0;
         } else {
-            char description[GSR_AUDIO_INPUT_NAME_MAX_SIZE + 8];
-            snprintf(description, sizeof(description), "gsr-%s", audio_input->name);
-            if(sound_device_get_by_name(&device->sound_device, description, audio_input->name, description, num_channels, audio_codec_context->frame_size, audio_codec_context_get_audio_format(audio_codec_context)) != 0) {
+            if(!audio_device_open(device, audio_codec_context) && !audio_input->microphone) {
                 gsr_log(GSR_LOG_LEVEL_ERROR, "failed to get \"%s\" audio device", audio_input->name);
                 return GSR_ERROR_GENERIC;
             }
@@ -513,6 +586,9 @@ int gsr_audio_track_init_application_input(gsr_audio_track *self, const gsr_merg
         return alloc_result;
 
     gsr_audio_device_capture *device = &self->audio_devices[0];
+    device->num_channels = num_channels;
+    device->gain = 1.0f;
+    device->audio_input.volume = 100;
     device->frame = create_audio_frame(audio_codec_context);
     if(!device->frame)
         return GSR_ERROR_GENERIC;

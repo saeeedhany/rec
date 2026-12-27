@@ -32,6 +32,7 @@ static gsr_recorder *recorder = NULL;
 /* Signals that are received before the recorder has been created are applied when it has been created */
 static volatile sig_atomic_t pending_toggle_pause = 0;
 static volatile sig_atomic_t pending_toggle_replay_recording = 0;
+static volatile sig_atomic_t pending_microphone = -1;
 static volatile sig_atomic_t pending_save_replay_seconds = 0;
 
 static void stop_handler(int signal_value) {
@@ -64,7 +65,20 @@ static void save_replay_seconds_handler(gsr_recorder *rec, int seconds) {
         pending_save_replay_seconds = seconds;
 }
 
+static void microphone_handler(int signal_value) {
+    const bool enabled = signal_value == SIGRTMIN+7;
+    if(recorder)
+        gsr_recorder_set_microphone(recorder, enabled);
+    else
+        pending_microphone = enabled;
+}
+
 static void apply_pending_signals(gsr_recorder *rec) {
+    if(pending_microphone != -1) {
+        gsr_recorder_set_microphone(rec, pending_microphone == 1);
+        pending_microphone = -1;
+    }
+
     if(pending_toggle_pause) {
         pending_toggle_pause = 0;
         gsr_recorder_toggle_pause(rec);
@@ -213,6 +227,14 @@ static void install_signal_handlers(void) {
     signal(SIGRTMIN+4, save_replay_5_minutes_handler);
     signal(SIGRTMIN+5, save_replay_10_minutes_handler);
     signal(SIGRTMIN+6, save_replay_30_minutes_handler);
+    signal(SIGRTMIN+7, microphone_handler);
+    signal(SIGRTMIN+8, microphone_handler);
+
+    sigset_t microphone_signals;
+    sigemptyset(&microphone_signals);
+    sigaddset(&microphone_signals, SIGRTMIN+7);
+    sigaddset(&microphone_signals, SIGRTMIN+8);
+    sigprocmask(SIG_UNBLOCK, &microphone_signals, NULL);
 }
 
 static void set_display_server_environment_variables(void) {
