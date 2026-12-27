@@ -12,6 +12,7 @@ A small screen recorder for X11. `rec` picks the target, and its own copy of [gp
     rec mic      turn the microphone on or off
     rec replay   turn instant replay on or off
     rec save     save the last seconds of the replay
+    rec keys     show or hide the keys you press
     rec pause    pause or resume
     rec stop     stop and save
 
@@ -26,7 +27,7 @@ Running `select`, `area`, `full` or `last` while recording stops and saves. Esca
 
 `make helper` asks for your password. It installs `gsr-kms-server` in `/usr/local/bin` with the permission to read the screen, which recording a region or the full screen needs. Run it again when `recorder/kms` changes. Windows can be recorded without it.
 
-Building needs a C compiler, make, git, python, nasm, cmake, perl and the development files of X11, Xss, XCB, libva, libdrm, libpulse, PipeWire, Wayland, D-Bus, libcap and Vulkan. Running also needs notify-send.
+Building needs a C compiler, make, git, python, nasm, cmake, perl and the development files of X11, Xss, XCB, libva, libdrm, libpulse, PipeWire, Wayland, D-Bus, XInput, Pango, Cairo, xkbcommon, libcap and Vulkan. Running also needs notify-send.
 
 ## Customize
 
@@ -62,6 +63,9 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + m
         rec mic
 
+    super + ctrl + k
+        rec keys
+
     super + ctrl + b
         rec replay
 
@@ -73,6 +77,14 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
     super + ctrl + s
         rec stop
+
+## Pressed keys
+
+`rec keys` shows the keys you press at the bottom of what is being recorded, and running it again hides them. It works in every mode, including a single window when `popups` is 1. It is off after you log in.
+
+Everything you type is visible while it is on, passwords included. Keys pressed while a program has locked the keyboard, such as a screen locker, are not shown.
+
+Change the font, colors, position and time with the `key` settings in `config.h`.
 
 ## Trim and share
 

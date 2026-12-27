@@ -36,3 +36,12 @@ static const Action actions[]  = {
 static const char *bordercolor = "#e06c75";
 static const int borderwidth   = 2;
 static const int mindrag       = 8;
+
+#ifdef KEYS
+static const char *keyfont     = "sans bold 20";
+static const char *keyfg       = "#ffffff";
+static const char *keybg       = "#1e1e2e";
+static const int keypad        = 16;
+static const int keymargin     = 40;
+static const int keytime       = 2000;
+#endif

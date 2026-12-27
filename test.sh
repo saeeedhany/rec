@@ -3,7 +3,7 @@ src=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 fails=0
 mkdir "$tmp/src"
-cp "$src/rec.c" "$src/config.mk" "$src/Makefile" "$tmp/src"
+cp "$src/rec.c" "$src/keys.c" "$src/config.mk" "$src/Makefile" "$tmp/src"
 sed 's/^\(static const int startdelay *=\).*/\1 20;/; s/^\(static const int fadedelay *=\).*/\1 20;/' "$src/config.def.h" > "$tmp/src/config.h"
 make -s -C "$tmp/src" LIBDIR="$tmp/lib" rec || exit 1
 bin="$tmp/src/rec"
@@ -187,6 +187,17 @@ wait_for "test -e $T/run/rec.state"; t0=$(date +%s%N); sleep 0.5; "$bin" pause; 
 check "paused time does not count" '[ $code = 0 ] && [ $ms -ge 3800 ] && [ $ms -lt 5000 ]'
 for bad in 0 -5 10x m 1h30; do "$bin" -t "$bad" full 2>/dev/null; [ $? = 2 ] || echo "$bad" >> "$T/accepted"; done
 check "wrong time limits are refused" '[ ! -e "$T/accepted" ]'
+make -s -C "$T/src" LIBDIR="$T/lib" rec-keys && cp "$T/src/rec-keys" "$T/lib/"
+shown() { xwininfo -name rec-keys 2>/dev/null | grep -q IsViewable; }
+reset; "$bin" keys 2>/dev/null & kp=$!; wait_for "xwininfo -name rec-keys >/dev/null 2>&1"; sleep 0.2
+xdotool key a; wait_for shown
+check "keys are shown when pressed" 'shown && grep -q "passwords you type" "$T/notes"'
+sleep 2.4; check "keys hide after a moment" '! shown'
+printf 'running %s 1\n' $$ > "$T/run/rec.state"; W=$win
+printf 'x\n%d\nx\n' "${W:-0}" > "$T/run/rec.last"; xdotool key a; wait_for shown
+check "keys belong to the recorded window" '[ -n "$W" ] && [ "$(($(xprop -name rec-keys WM_TRANSIENT_FOR | awk "{print \$NF}")))" = "$((W))" ]'
+rm "$T/run/rec.state" "$T/run/rec.last"; "$bin" keys 2>/dev/null; wait $kp
+check "keys turn off" '! xwininfo -name rec-keys >/dev/null 2>&1 && grep -q "keys hidden" "$T/notes"'
 saver() {
 	python3 -c 'import ctypes
 x = ctypes.CDLL("libX11.so.6"); s = ctypes.CDLL("libXss.so.1")

@@ -998,6 +998,26 @@ replay(void)
 }
 
 static int
+togglekeys(void)
+{
+	pid_t owner;
+	int fd;
+
+	setpaths("rec.keys");
+	if ((fd = lock(&owner)) < 0) {
+		if (owner <= 0 || kill(owner, SIGTERM) < 0)
+			return 1;
+		notify("pressed keys hidden", "");
+		return 0;
+	}
+	fcntl(fd, F_SETFD, 0);
+	notify("pressed keys shown", "passwords you type are visible too");
+	execl(LIBDIR "/rec-keys", "rec-keys", (char *)NULL);
+	die("cannot run %s: %s", LIBDIR "/rec-keys", strerror(errno));
+	return 1;
+}
+
+static int
 savereplay(void)
 {
 	pid_t owner;
@@ -1145,12 +1165,14 @@ main(int argc, char *argv[])
 			return replay();
 		if (!strcmp(argv[1], "save"))
 			return savereplay();
+		if (!strcmp(argv[1], "keys"))
+			return togglekeys();
 		for (i = 0; i < LEN(modes); i++)
 			if (!strcmp(argv[1], modes[i].name))
 				return start(&modes[i]);
 	}
 	fputs("usage: rec [-t time] select|area|full|last|sound\n"
-		"       rec mic|pause|stop|replay|save|-v\n"
+		"       rec mic|pause|stop|replay|save|keys|-v\n"
 		"       rec menu file\n", stderr);
 	return 2;
 }
