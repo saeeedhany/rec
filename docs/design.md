@@ -98,7 +98,14 @@ The `fork` branch holds the source of gpu-screen-recorder 6.2.4 in `recorder/`, 
 Steps:
 
 1. Import the source and match the packaged recorder. Done: window, region, full screen, sound, pause and the popup plugin gave equivalent results side by side.
-2. Build in the resize fix and popups.
+2. Build in the resize fix and popups. Done, see below.
 3. Remove what is not used here, such as Wayland, NVIDIA capture, webcam and streaming.
 4. Install it as the only recorder, with its own permission helper for screen capture.
 5. Add features, such as microphone volume and switching the microphone while recording.
+
+Changes to window capture in the fork:
+
+1. The picture follows a resize on the next frame instead of after one second.
+2. Popups are part of the capture in `recorder/src/capture/popups.c`, on by default and turned off with `-popups no`. See through popups are blended correctly.
+3. The window border is no longer squeezed into the picture. With a 1 pixel border, a test pattern of 1 pixel lines was badly smeared before and is now within 3 of 255 levels of the original.
+4. Clipping uses half positions for the half size colour plane. Before, cursors and popups could lose their colour or leave some outside the picture. This applies to every capture type.

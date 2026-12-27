@@ -454,6 +454,8 @@ static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, g
         xcomposite_params.window = capture_source->window_id;
         xcomposite_params.follow_focused = follow_focused;
         xcomposite_params.record_cursor = settings->record_cursor;
+        xcomposite_params.popups = settings->record_popups && gsr_window_get_display_server(egl->window) == GSR_DISPLAY_SERVER_X11;
+        xcomposite_params.track_damage = settings->framerate_mode == GSR_FRAMERATE_MODE_CONTENT;
         xcomposite_params.output_resolution = settings->output_resolution;
         capture = gsr_capture_xcomposite_create(&xcomposite_params);
         if(!capture) {

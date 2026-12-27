@@ -35,6 +35,7 @@ typedef struct {
     bool low_power;
     bool exclude_metadata;
     bool record_cursor;
+    bool record_popups;
     bool date_folders;
     bool restore_portal_session;
     bool restart_replay_on_save;

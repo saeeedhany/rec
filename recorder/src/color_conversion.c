@@ -268,9 +268,10 @@ static int load_graphics_shader_y(gsr_shader *shader, gsr_egl *egl, gsr_color_gr
         "  gl_Position = vec4(offset.x, offset.y, 0.0, 0.0) + vec4(pos.x, pos.y, 0.0, 1.0);    \n"
         "}                                                 \n");
 
-    char main_code[1024];
+    char main_code[4096];
     snprintf(main_code, sizeof(main_code),
         "  vec4 pixel = texture(tex1, texcoords_out);                                    \n"
+        "  if(premultiplied == 1) pixel.rgb /= max(pixel.a, 0.0039);\n"
         "%s"
         "  FragColor.x = rgb_to_yuv(pixel.rgb).x;                                        \n"
         "  FragColor.w = pixel.a;                                                        \n", hdr ? APPLY_HDR_TO_SDR_TONE_MAPPING : "");
@@ -284,6 +285,7 @@ static int load_graphics_shader_y(gsr_shader *shader, gsr_egl *egl, gsr_color_gr
             "precision highp float;                                                        \n"
             "in vec2 texcoords_out;                                                          \n"
             "uniform samplerExternalOES tex1;                                                \n"
+            "uniform int premultiplied;\n"
             "out vec4 FragColor;                                                             \n"
             "%s"
             "%s"
@@ -297,6 +299,7 @@ static int load_graphics_shader_y(gsr_shader *shader, gsr_egl *egl, gsr_color_gr
             "precision highp float;                                                        \n"
             "in vec2 texcoords_out;                                                          \n"
             "uniform sampler2D tex1;                                                         \n"
+            "uniform int premultiplied;\n"
             "out vec4 FragColor;                                                             \n"
             "%s"
             "%s"
@@ -312,6 +315,7 @@ static int load_graphics_shader_y(gsr_shader *shader, gsr_egl *egl, gsr_color_gr
     gsr_shader_bind_attribute_location(shader, "pos", 0);
     gsr_shader_bind_attribute_location(shader, "texcoords", 1);
     uniforms->offset = egl->glGetUniformLocation(shader->program_id, "offset");
+    uniforms->premultiplied = egl->glGetUniformLocation(shader->program_id, "premultiplied");
     uniforms->rotation_matrix = egl->glGetUniformLocation(shader->program_id, "rotation_matrix");
     uniforms->hdr_sdr_white_scale = egl->glGetUniformLocation(shader->program_id, "hdr_sdr_white_scale");
     uniforms->hdr_relative_peak_luminance = egl->glGetUniformLocation(shader->program_id, "hdr_relative_peak_luminance");
@@ -345,9 +349,10 @@ static unsigned int load_graphics_shader_uv(gsr_shader *shader, gsr_egl *egl, gs
         "%s"
         "}                                               \n", layout.vertex_position);
 
-    char main_code[2048];
+    char main_code[4096];
     snprintf(main_code, sizeof(main_code),
             "  vec4 pixel = texture(tex1, texcoords_out);                                          \n"
+            "  if(premultiplied == 1) pixel.rgb /= max(pixel.a, 0.0039);\n"
             "%s"
             "  vec2 chroma = rgb_to_yuv(pixel.rgb).yz;                                             \n"
             "  float alpha = pixel.a;                                                              \n"
@@ -362,6 +367,7 @@ static unsigned int load_graphics_shader_uv(gsr_shader *shader, gsr_egl *egl, gs
             "precision highp float;                                                              \n"
             "in vec2 texcoords_out;                                                                \n"
             "uniform samplerExternalOES tex1;                                                      \n"
+            "uniform int premultiplied;\n"
             "%s"
             "%s"
             "%s"
@@ -375,6 +381,7 @@ static unsigned int load_graphics_shader_uv(gsr_shader *shader, gsr_egl *egl, gs
             "precision highp float;                                                              \n"
             "in vec2 texcoords_out;                                                                \n"
             "uniform sampler2D tex1;                                                               \n"
+            "uniform int premultiplied;\n"
             "%s"
             "%s"
             "%s"
@@ -390,6 +397,7 @@ static unsigned int load_graphics_shader_uv(gsr_shader *shader, gsr_egl *egl, gs
     gsr_shader_bind_attribute_location(shader, "pos", 0);
     gsr_shader_bind_attribute_location(shader, "texcoords", 1);
     uniforms->offset = egl->glGetUniformLocation(shader->program_id, "offset");
+    uniforms->premultiplied = egl->glGetUniformLocation(shader->program_id, "premultiplied");
     uniforms->rotation_matrix = egl->glGetUniformLocation(shader->program_id, "rotation_matrix");
     uniforms->hdr_sdr_white_scale = egl->glGetUniformLocation(shader->program_id, "hdr_sdr_white_scale");
     uniforms->hdr_relative_peak_luminance = egl->glGetUniformLocation(shader->program_id, "hdr_relative_peak_luminance");
@@ -426,9 +434,10 @@ static unsigned int load_graphics_shader_rgb(gsr_shader *shader, gsr_egl *egl, g
         "  gl_Position = vec4(offset.x, offset.y, 0.0, 0.0) + vec4(pos.x, pos.y, 0.0, 1.0);    \n"
         "}                                                 \n");
 
-    char main_code[1024];
+    char main_code[4096];
     snprintf(main_code, sizeof(main_code),
             "  vec4 pixel = texture(tex1, texcoords_out);                                          \n"
+            "  if(premultiplied == 1) pixel.rgb /= max(pixel.a, 0.0039);\n"
             "%s"
             "%s", hdr ? APPLY_HDR_TO_SDR_TONE_MAPPING : "", output_code);
 
@@ -441,6 +450,7 @@ static unsigned int load_graphics_shader_rgb(gsr_shader *shader, gsr_egl *egl, g
             "precision highp float;                                                              \n"
             "in vec2 texcoords_out;                                                                \n"
             "uniform samplerExternalOES tex1;                                                      \n"
+            "uniform int premultiplied;\n"
             "out vec4 FragColor;                                                                   \n"
             "%s"
             "%s"
@@ -454,6 +464,7 @@ static unsigned int load_graphics_shader_rgb(gsr_shader *shader, gsr_egl *egl, g
             "precision highp float;                                                              \n"
             "in vec2 texcoords_out;                                                                \n"
             "uniform sampler2D tex1;                                                               \n"
+            "uniform int premultiplied;\n"
             "out vec4 FragColor;                                                                   \n"
             "%s"
             "%s"
@@ -469,6 +480,7 @@ static unsigned int load_graphics_shader_rgb(gsr_shader *shader, gsr_egl *egl, g
     gsr_shader_bind_attribute_location(shader, "pos", 0);
     gsr_shader_bind_attribute_location(shader, "texcoords", 1);
     uniforms->offset = egl->glGetUniformLocation(shader->program_id, "offset");
+    uniforms->premultiplied = egl->glGetUniformLocation(shader->program_id, "premultiplied");
     uniforms->rotation_matrix = egl->glGetUniformLocation(shader->program_id, "rotation_matrix");
     uniforms->hdr_sdr_white_scale = egl->glGetUniformLocation(shader->program_id, "hdr_sdr_white_scale");
     uniforms->hdr_relative_peak_luminance = egl->glGetUniformLocation(shader->program_id, "hdr_relative_peak_luminance");
@@ -536,6 +548,7 @@ static int load_graphics_shader_yuyv_to_y(gsr_shader *shader, gsr_egl *egl, gsr_
     gsr_shader_bind_attribute_location(shader, "pos", 0);
     gsr_shader_bind_attribute_location(shader, "texcoords", 1);
     uniforms->offset = egl->glGetUniformLocation(shader->program_id, "offset");
+    uniforms->premultiplied = -1;
     uniforms->rotation_matrix = egl->glGetUniformLocation(shader->program_id, "rotation_matrix");
     uniforms->hdr_sdr_white_scale = -1;
     uniforms->hdr_relative_peak_luminance = -1;
@@ -614,6 +627,7 @@ static unsigned int load_graphics_shader_yuyv_to_uv(gsr_shader *shader, gsr_egl 
     gsr_shader_bind_attribute_location(shader, "pos", 0);
     gsr_shader_bind_attribute_location(shader, "texcoords", 1);
     uniforms->offset = egl->glGetUniformLocation(shader->program_id, "offset");
+    uniforms->premultiplied = -1;
     uniforms->rotation_matrix = egl->glGetUniformLocation(shader->program_id, "rotation_matrix");
     uniforms->hdr_sdr_white_scale = -1;
     uniforms->hdr_relative_peak_luminance = -1;
@@ -701,6 +715,7 @@ static unsigned int load_graphics_shader_yuyv_to_rgb(gsr_shader *shader, gsr_egl
     gsr_shader_bind_attribute_location(shader, "pos", 0);
     gsr_shader_bind_attribute_location(shader, "texcoords", 1);
     uniforms->offset = egl->glGetUniformLocation(shader->program_id, "offset");
+    uniforms->premultiplied = -1;
     uniforms->rotation_matrix = egl->glGetUniformLocation(shader->program_id, "rotation_matrix");
     uniforms->hdr_sdr_white_scale = -1;
     uniforms->hdr_relative_peak_luminance = -1;
@@ -1069,6 +1084,33 @@ static void gsr_color_conversion_swizzle_reset(gsr_color_conversion *self, unsig
     }
 }
 
+void gsr_color_conversion_begin_clip(gsr_color_conversion *self, vec2i pos, vec2i size) {
+    self->clip_enabled = true;
+    self->clip_pos = pos;
+    self->clip_size = size;
+}
+
+void gsr_color_conversion_end_clip(gsr_color_conversion *self) {
+    self->clip_enabled = false;
+    self->params.egl->glDisable(GL_SCISSOR_TEST);
+}
+
+static void gsr_color_conversion_apply_clip(gsr_color_conversion *self, bool chroma) {
+    if(!self->clip_enabled)
+        return;
+
+    vec2i start = self->clip_pos;
+    vec2i end = { self->clip_pos.x + self->clip_size.x, self->clip_pos.y + self->clip_size.y };
+    const gsr_destination_color color_format = self->params.destination_color;
+    if(chroma && !destination_color_is_planar_yuv444(color_format) && !destination_color_is_semi_planar_yuv444(color_format)) {
+        start = (vec2i){ start.x / 2, start.y / 2 };
+        end = (vec2i){ (end.x + 1) / 2, (end.y + 1) / 2 };
+    }
+
+    self->params.egl->glEnable(GL_SCISSOR_TEST);
+    self->params.egl->glScissor(start.x, start.y, end.x - start.x, end.y - start.y);
+}
+
 static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsigned int texture_id, bool external_texture, gsr_rotation rotation, gsr_flip flip, float rotation_matrix[2][2], vec2i source_position, vec2i source_size, vec2i destination_pos, vec2i texture_size, vec2f scale, gsr_source_color source_color) {
     if(source_size.x == 0 || source_size.y == 0)
         return;
@@ -1155,6 +1197,7 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
                 case GSR_DESTINATION_COLOR_YUV444P:
                 case GSR_DESTINATION_COLOR_YUV444P16: {
                     self->params.egl->glBindFramebuffer(GL_FRAMEBUFFER, self->framebuffers[0]);
+                    gsr_color_conversion_apply_clip(self, false);
                     //cap_xcomp->params.egl->glClear(GL_COLOR_BUFFER_BIT); // TODO: Do this in a separate clear_ function. We want to do that when using multiple drm to create the final image (multiple monitors for example)
 
                     int shader_index;
@@ -1165,6 +1208,7 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
                     gsr_shader_use(&self->graphics_shaders[shader_index]);
                     self->params.egl->glUniformMatrix2fv(self->graphics_uniforms[shader_index].rotation_matrix, 1, GL_TRUE, (const float*)rotation_matrix);
                     self->params.egl->glUniform2f(self->graphics_uniforms[shader_index].offset, pos_norm.x, pos_norm.y);
+                    self->params.egl->glUniform1i(self->graphics_uniforms[shader_index].premultiplied, self->source_premultiplied ? 1 : 0);
                     if(use_hdr_shaders) {
                         self->params.egl->glUniform1f(self->graphics_uniforms[shader_index].hdr_sdr_white_scale, self->hdr_sdr_white_scale);
                         self->params.egl->glUniform1f(self->graphics_uniforms[shader_index].hdr_relative_peak_luminance, self->hdr_relative_peak_luminance);
@@ -1176,6 +1220,7 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
 
                     if(self->params.num_destination_textures > 1) {
                         self->params.egl->glBindFramebuffer(GL_FRAMEBUFFER, self->framebuffers[1]);
+                        gsr_color_conversion_apply_clip(self, true);
                         //cap_xcomp->params.egl->glClear(GL_COLOR_BUFFER_BIT);
 
                         if(use_hdr_shaders)
@@ -1185,6 +1230,7 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
                         gsr_shader_use(&self->graphics_shaders[shader_index]);
                         self->params.egl->glUniformMatrix2fv(self->graphics_uniforms[shader_index].rotation_matrix, 1, GL_TRUE, (const float*)rotation_matrix);
                         self->params.egl->glUniform2f(self->graphics_uniforms[shader_index].offset, pos_norm.x, pos_norm.y);
+                        self->params.egl->glUniform1i(self->graphics_uniforms[shader_index].premultiplied, self->source_premultiplied ? 1 : 0);
                         if(use_hdr_shaders) {
                             self->params.egl->glUniform1f(self->graphics_uniforms[shader_index].hdr_sdr_white_scale, self->hdr_sdr_white_scale);
                             self->params.egl->glUniform1f(self->graphics_uniforms[shader_index].hdr_relative_peak_luminance, self->hdr_relative_peak_luminance);
@@ -1200,6 +1246,7 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
                 case GSR_DESTINATION_COLOR_XV30:
                 case GSR_DESTINATION_COLOR_RGB: {
                     self->params.egl->glBindFramebuffer(GL_FRAMEBUFFER, self->framebuffers[0]);
+                    gsr_color_conversion_apply_clip(self, false);
                     //cap_xcomp->params.egl->glClear(GL_COLOR_BUFFER_BIT); // TODO: Do this in a separate clear_ function. We want to do that when using multiple drm to create the final image (multiple monitors for example)
 
                     int shader_index;
@@ -1210,6 +1257,7 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
                     gsr_shader_use(&self->graphics_shaders[shader_index]);
                     self->params.egl->glUniformMatrix2fv(self->graphics_uniforms[shader_index].rotation_matrix, 1, GL_TRUE, (const float*)rotation_matrix);
                     self->params.egl->glUniform2f(self->graphics_uniforms[shader_index].offset, pos_norm.x, pos_norm.y);
+                    self->params.egl->glUniform1i(self->graphics_uniforms[shader_index].premultiplied, self->source_premultiplied ? 1 : 0);
                     if(use_hdr_shaders) {
                         self->params.egl->glUniform1f(self->graphics_uniforms[shader_index].hdr_sdr_white_scale, self->hdr_sdr_white_scale);
                         self->params.egl->glUniform1f(self->graphics_uniforms[shader_index].hdr_relative_peak_luminance, self->hdr_relative_peak_luminance);
@@ -1232,22 +1280,26 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
                 case GSR_DESTINATION_COLOR_YUV444P:
                 case GSR_DESTINATION_COLOR_YUV444P16: {
                     self->params.egl->glBindFramebuffer(GL_FRAMEBUFFER, self->framebuffers[0]);
+                    gsr_color_conversion_apply_clip(self, false);
                     //cap_xcomp->params.egl->glClear(GL_COLOR_BUFFER_BIT); // TODO: Do this in a separate clear_ function. We want to do that when using multiple drm to create the final image (multiple monitors for example)
 
                     int shader_index = external_texture ? GRAPHICS_SHADER_INDEX_YUYV_TO_Y_EXTERNAL : GRAPHICS_SHADER_INDEX_YUYV_TO_Y;
                     gsr_shader_use(&self->graphics_shaders[shader_index]);
                     self->params.egl->glUniformMatrix2fv(self->graphics_uniforms[shader_index].rotation_matrix, 1, GL_TRUE, (const float*)rotation_matrix);
                     self->params.egl->glUniform2f(self->graphics_uniforms[shader_index].offset, pos_norm.x, pos_norm.y);
+                    self->params.egl->glUniform1i(self->graphics_uniforms[shader_index].premultiplied, self->source_premultiplied ? 1 : 0);
                     self->params.egl->glDrawArrays(GL_TRIANGLES, 0, 6);
 
                     if(self->params.num_destination_textures > 1) {
                         self->params.egl->glBindFramebuffer(GL_FRAMEBUFFER, self->framebuffers[1]);
+                        gsr_color_conversion_apply_clip(self, true);
                         //cap_xcomp->params.egl->glClear(GL_COLOR_BUFFER_BIT);
 
                         shader_index = external_texture ? GRAPHICS_SHADER_INDEX_YUYV_TO_UV_EXTERNAL : GRAPHICS_SHADER_INDEX_YUYV_TO_UV;
                         gsr_shader_use(&self->graphics_shaders[shader_index]);
                         self->params.egl->glUniformMatrix2fv(self->graphics_uniforms[shader_index].rotation_matrix, 1, GL_TRUE, (const float*)rotation_matrix);
                         self->params.egl->glUniform2f(self->graphics_uniforms[shader_index].offset, pos_norm.x, pos_norm.y);
+                        self->params.egl->glUniform1i(self->graphics_uniforms[shader_index].premultiplied, self->source_premultiplied ? 1 : 0);
                         self->params.egl->glDrawArrays(GL_TRIANGLES, 0, 6);
                     }
                     break;
@@ -1256,12 +1308,14 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
                 case GSR_DESTINATION_COLOR_XV30:
                 case GSR_DESTINATION_COLOR_RGB: {
                     self->params.egl->glBindFramebuffer(GL_FRAMEBUFFER, self->framebuffers[0]);
+                    gsr_color_conversion_apply_clip(self, false);
                     //cap_xcomp->params.egl->glClear(GL_COLOR_BUFFER_BIT); // TODO: Do this in a separate clear_ function. We want to do that when using multiple drm to create the final image (multiple monitors for example)
 
                     const int shader_index = external_texture ? GRAPHICS_SHADER_INDEX_YUYV_TO_RGB_EXTERNAL : GRAPHICS_SHADER_INDEX_YUYV_TO_RGB;
                     gsr_shader_use(&self->graphics_shaders[shader_index]);
                     self->params.egl->glUniformMatrix2fv(self->graphics_uniforms[shader_index].rotation_matrix, 1, GL_TRUE, (const float*)rotation_matrix);
                     self->params.egl->glUniform2f(self->graphics_uniforms[shader_index].offset, pos_norm.x, pos_norm.y);
+                    self->params.egl->glUniform1i(self->graphics_uniforms[shader_index].premultiplied, self->source_premultiplied ? 1 : 0);
                     self->params.egl->glDrawArrays(GL_TRIANGLES, 0, 6);
                     break;
                 }

@@ -1,4 +1,5 @@
 #include "../../include/capture/xcomposite.h"
+#include "../../include/capture/popups.h"
 #include "../../include/log.h"
 #include "../../include/window_texture.h"
 #include "../../include/utils.h"
@@ -16,6 +17,7 @@ typedef struct {
     bool should_stop;
     bool stop_is_error;
     bool window_resized;
+    bool window_size_changed;
     bool follow_focused_initialized;
     bool init_new_window;
 
@@ -25,7 +27,10 @@ typedef struct {
     vec2i texture_size;
     double window_resize_timer;
     
+    int window_border;
+
     WindowTexture window_texture;
+    gsr_popups popups;
 
     Atom net_active_window_atom;
 
@@ -33,7 +38,13 @@ typedef struct {
 } gsr_capture_xcomposite;
 
 static void gsr_capture_xcomposite_stop(gsr_capture_xcomposite *self) {
+    gsr_popups_deinit(&self->popups);
     window_texture_deinit(&self->window_texture);
+}
+
+static void gsr_capture_xcomposite_update_window_pos(gsr_capture_xcomposite *self) {
+    Window child = None;
+    XTranslateCoordinates(self->display, self->window, DefaultRootWindow(self->display), 0, 0, &self->window_pos.x, &self->window_pos.y, &child);
 }
 
 static int max_int(int a, int b) {
@@ -76,8 +87,8 @@ static int gsr_capture_xcomposite_start(gsr_capture *cap, gsr_capture_metadata *
         return -1;
     }
 
-    self->window_pos.x = attr.x;
-    self->window_pos.y = attr.y;
+    self->window_border = attr.border_width;
+    gsr_capture_xcomposite_update_window_pos(self);
 
     self->window_size.x = max_int(attr.width, 0);
     self->window_size.y = max_int(attr.height, 0);
@@ -101,6 +112,9 @@ static int gsr_capture_xcomposite_start(gsr_capture *cap, gsr_capture_metadata *
     } else {
         capture_metadata->video_size = scale_keep_aspect_ratio(self->texture_size, self->params.output_resolution);
     }
+
+    if(self->params.popups)
+        gsr_popups_init(&self->popups, self->params.egl, self->display, self->window);
 
     self->window_resize_timer = clock_get_monotonic_seconds();
     return 0;
@@ -128,8 +142,9 @@ static void gsr_capture_xcomposite_tick(gsr_capture *cap) {
             if(!XGetWindowAttributes(self->display, self->window, &attr))
                 gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_capture_xcomposite_tick failed: invalid window id: %lu", self->window);
 
-            self->window_pos.x = attr.x;
-            self->window_pos.y = attr.y;
+            gsr_capture_xcomposite_update_window_pos(self);
+            if(self->params.popups)
+                gsr_popups_set_window(&self->popups, self->window);
 
             self->window_size.x = max_int(attr.width, 0);
             self->window_size.y = max_int(attr.height, 0);
@@ -141,16 +156,25 @@ static void gsr_capture_xcomposite_tick(gsr_capture *cap) {
             self->texture_size.y = self->window_texture.window_height;
 
             self->window_resized = false;
+            self->window_size_changed = false;
             self->clear_background = true;
         }
     }
 
+    if(self->params.popups)
+        gsr_popups_tick(&self->popups);
+
     const double window_resize_timeout = 1.0; // 1 second
-    if(self->window_resized && clock_get_monotonic_seconds() - self->window_resize_timer >= window_resize_timeout) {
-        self->window_resized = false;
+    const bool refresh_texture = self->window_resized && clock_get_monotonic_seconds() - self->window_resize_timer >= window_resize_timeout;
+    if(self->window_size_changed || refresh_texture) {
+        self->window_size_changed = false;
+        if(refresh_texture)
+            self->window_resized = false;
 
         if(window_texture_on_resize(&self->window_texture) != 0) {
             gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_capture_xcomposite_tick: window_texture_on_resize failed");
+            self->window_resize_timer = clock_get_monotonic_seconds();
+            self->window_resized = true;
             //self->should_stop = true;
             //self->stop_is_error = true;
             return;
@@ -166,6 +190,8 @@ static void gsr_capture_xcomposite_tick(gsr_capture *cap) {
 static void gsr_capture_xcomposite_on_event(gsr_capture *cap, gsr_egl *egl) {
     gsr_capture_xcomposite *self = cap->priv;
     XEvent *xev = gsr_window_get_event_data(egl->window);
+    if(self->params.popups)
+        gsr_popups_on_event(&self->popups, xev);
     switch(xev->type) {
         case DestroyNotify: {
             /* Window died (when not following focused window), so we stop recording */
@@ -185,15 +211,19 @@ static void gsr_capture_xcomposite_on_event(gsr_capture *cap, gsr_egl *egl) {
         }
         case ConfigureNotify: {
             // TODO: Use PresentConfigureNotify instead
-            self->window_pos.x = xev->xconfigure.x;
-            self->window_pos.y = xev->xconfigure.y;
+            if(xev->xconfigure.window != self->window)
+                break;
+
+            gsr_capture_xcomposite_update_window_pos(self);
 
             /* Window resized */
-            if(xev->xconfigure.window == self->window && (xev->xconfigure.width != self->window_size.x || xev->xconfigure.height != self->window_size.y)) {
+            if(xev->xconfigure.width != self->window_size.x || xev->xconfigure.height != self->window_size.y || xev->xconfigure.border_width != self->window_border) {
+                self->window_border = xev->xconfigure.border_width;
                 self->window_size.x = max_int(xev->xconfigure.width, 0);
                 self->window_size.y = max_int(xev->xconfigure.height, 0);
                 self->window_resize_timer = clock_get_monotonic_seconds();
                 self->window_resized = true;
+                self->window_size_changed = true;
             }
             break;
         }
@@ -239,10 +269,14 @@ static int gsr_capture_xcomposite_capture(gsr_capture *cap, gsr_capture_metadata
     //self->params.egl->glFlush();
     //self->params.egl->glFinish();
 
+    const int border = self->window_texture.window_border;
     gsr_color_conversion_draw(color_conversion, window_texture_get_opengl_texture_id(&self->window_texture),
         target_pos, output_size,
-        (vec2i){0, 0}, self->texture_size, self->texture_size,
+        (vec2i){border, border}, self->texture_size, (vec2i){self->texture_size.x + border * 2, self->texture_size.y + border * 2},
         GSR_ROT_0, capture_metadata->flip, GSR_SOURCE_COLOR_RGB, false);
+
+    if(self->params.popups)
+        gsr_popups_draw(&self->popups, color_conversion, target_pos, output_size, self->texture_size, capture_metadata->flip);
 
     if(self->params.record_cursor && self->params.cursor->visible) {
         const vec2d scale = {
@@ -255,15 +289,14 @@ static int gsr_capture_xcomposite_capture(gsr_capture *cap, gsr_capture_metadata
             target_pos.y + (self->params.cursor->position.y - self->params.cursor->hotspot.y - self->window_pos.y) * scale.y
         };
 
-        self->params.egl->glEnable(GL_SCISSOR_TEST);
-        self->params.egl->glScissor(target_pos.x, target_pos.y, output_size.x, output_size.y);
+        gsr_color_conversion_begin_clip(color_conversion, target_pos, output_size);
 
         gsr_color_conversion_draw(color_conversion, self->params.cursor->texture_id,
             cursor_pos, (vec2i){self->params.cursor->size.x * scale.x, self->params.cursor->size.y * scale.y},
             (vec2i){0, 0}, self->params.cursor->size, self->params.cursor->size,
             GSR_ROT_0, capture_metadata->flip, GSR_SOURCE_COLOR_RGB, false);
 
-        self->params.egl->glDisable(GL_SCISSOR_TEST);
+        gsr_color_conversion_end_clip(color_conversion);
     }
 
     //self->params.egl->glFlush();
@@ -275,6 +308,16 @@ static int gsr_capture_xcomposite_capture(gsr_capture *cap, gsr_capture_metadata
 static uint64_t gsr_capture_xcomposite_get_window_id(gsr_capture *cap) {
     gsr_capture_xcomposite *self = cap->priv;
     return self->window;
+}
+
+static bool gsr_capture_xcomposite_is_damaged(gsr_capture *cap) {
+    gsr_capture_xcomposite *self = cap->priv;
+    return gsr_popups_is_damaged(&self->popups);
+}
+
+static void gsr_capture_xcomposite_clear_damage(gsr_capture *cap) {
+    gsr_capture_xcomposite *self = cap->priv;
+    gsr_popups_clear_damage(&self->popups);
 }
 
 static void gsr_capture_xcomposite_destroy(gsr_capture *cap) {
@@ -317,6 +360,11 @@ gsr_capture* gsr_capture_xcomposite_create(const gsr_capture_xcomposite_params *
         .destroy = gsr_capture_xcomposite_destroy,
         .priv = cap_xcomp
     };
+
+    if(params->popups && params->track_damage) {
+        cap->is_damaged = gsr_capture_xcomposite_is_damaged;
+        cap->clear_damage = gsr_capture_xcomposite_clear_damage;
+    }
 
     return cap;
 }

@@ -13,6 +13,7 @@ typedef struct {
     gsr_egl *egl;
     unsigned int window_width;
     unsigned int window_height;
+    unsigned int window_border;
 } WindowTexture;
 
 /* Returns 0 on success */

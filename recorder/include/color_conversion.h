@@ -56,6 +56,7 @@ typedef enum {
 typedef struct {
     int rotation_matrix;
     int offset;
+    int premultiplied;
     int hdr_sdr_white_scale;
     int hdr_relative_peak_luminance;
     int gamma_lut_enabled;
@@ -80,6 +81,10 @@ typedef struct {
 typedef struct {
     gsr_color_conversion_params params;
     float rgb_to_yuv_matrix[16];
+    bool source_premultiplied;
+    bool clip_enabled;
+    vec2i clip_pos;
+    vec2i clip_size;
 
     gsr_color_graphics_uniforms graphics_uniforms[GSR_COLOR_CONVERSION_MAX_GRAPHICS_SHADERS];
     gsr_shader graphics_shaders[GSR_COLOR_CONVERSION_MAX_GRAPHICS_SHADERS];
@@ -105,6 +110,8 @@ int gsr_color_conversion_init(gsr_color_conversion *self, const gsr_color_conver
 void gsr_color_conversion_deinit(gsr_color_conversion *self);
 
 void gsr_color_conversion_draw(gsr_color_conversion *self, unsigned int texture_id, vec2i destination_pos, vec2i destination_size, vec2i source_pos, vec2i source_size, vec2i texture_size, gsr_rotation rotation, gsr_flip flip, gsr_source_color source_color, bool external_texture);
+void gsr_color_conversion_begin_clip(gsr_color_conversion *self, vec2i pos, vec2i size);
+void gsr_color_conversion_end_clip(gsr_color_conversion *self);
 void gsr_color_conversion_clear(gsr_color_conversion *self);
 void gsr_color_conversion_set_destination_textures(gsr_color_conversion *self, const unsigned int *destination_textures, uint64_t *destination_clear_generation);
 void gsr_color_conversion_set_hdr_to_sdr_tone_mapping(gsr_color_conversion *self, bool enable, float hdr_peak_luminance, float sdr_white_luminance);

@@ -686,15 +686,14 @@ static void render_drm_cursor(gsr_capture_kms *self, gsr_color_conversion *color
 
     gsr_capture_kms_update_hdr_color_transforms(self, color_conversion, cursor_drm_fd);
 
-    self->params.egl->glEnable(GL_SCISSOR_TEST);
-    self->params.egl->glScissor(target_pos.x, target_pos.y, output_size.x, output_size.y);
+    gsr_color_conversion_begin_clip(color_conversion, target_pos, output_size);
 
     gsr_color_conversion_draw(color_conversion, self->cursor_texture_id,
         cursor_pos, (vec2i){cursor_size.x * scale.x, cursor_size.y * scale.y},
         (vec2i){0, 0}, cursor_size, cursor_size,
         gsr_monitor_rotation_to_rotation(rotation), capture_metadata->flip, GSR_SOURCE_COLOR_RGB, cursor_texture_id_is_external);
 
-    self->params.egl->glDisable(GL_SCISSOR_TEST);
+    gsr_color_conversion_end_clip(color_conversion);
 }
 
 static void render_x11_cursor(gsr_capture_kms *self, gsr_color_conversion *color_conversion, gsr_capture_metadata *capture_metadata, vec2i capture_pos, vec2i target_pos, vec2i output_size) {
@@ -711,15 +710,14 @@ static void render_x11_cursor(gsr_capture_kms *self, gsr_color_conversion *color
         target_pos.y + (self->params.x11_cursor->position.y - self->params.x11_cursor->hotspot.y - capture_pos.y) * scale.y
     };
 
-    self->params.egl->glEnable(GL_SCISSOR_TEST);
-    self->params.egl->glScissor(target_pos.x, target_pos.y, output_size.x, output_size.y);
+    gsr_color_conversion_begin_clip(color_conversion, target_pos, output_size);
 
     gsr_color_conversion_draw(color_conversion, self->params.x11_cursor->texture_id,
         cursor_pos, (vec2i){self->params.x11_cursor->size.x * scale.x, self->params.x11_cursor->size.y * scale.y},
         (vec2i){0, 0}, self->params.x11_cursor->size, self->params.x11_cursor->size,
         GSR_ROT_0, capture_metadata->flip, GSR_SOURCE_COLOR_RGB, false);
 
-    self->params.egl->glDisable(GL_SCISSOR_TEST);
+    gsr_color_conversion_end_clip(color_conversion);
 }
 
 static void gsr_capture_kms_update_capture_size_change(gsr_capture_kms *self, gsr_color_conversion *color_conversion, vec2i target_pos, const gsr_kms_response_item *drm_fd) {
@@ -867,15 +865,14 @@ static void render_drm_plane(gsr_capture_kms *self, gsr_color_conversion *color_
 
     gsr_capture_kms_update_hdr_color_transforms(self, color_conversion, plane_drm_fd);
 
-    self->params.egl->glEnable(GL_SCISSOR_TEST);
-    self->params.egl->glScissor(target_pos.x, target_pos.y, output_size.x, output_size.y);
+    gsr_color_conversion_begin_clip(color_conversion, target_pos, output_size);
 
     gsr_color_conversion_draw(color_conversion, self->external_texture_fallback ? self->external_input_texture_id : self->input_texture_id,
         plane_pos, (vec2i){plane_size.x * scale.x, plane_size.y * scale.y},
         (vec2i){plane_drm_fd->src_x, plane_drm_fd->src_y}, (vec2i){plane_drm_fd->src_w, plane_drm_fd->src_h}, (vec2i){plane_drm_fd->width, plane_drm_fd->height},
         gsr_monitor_rotation_to_rotation(rotation), capture_metadata->flip, GSR_SOURCE_COLOR_RGB, self->external_texture_fallback);
 
-    self->params.egl->glDisable(GL_SCISSOR_TEST);
+    gsr_color_conversion_end_clip(color_conversion);
 }
 
 static int gsr_capture_kms_capture(gsr_capture *cap, gsr_capture_metadata *capture_metadata, gsr_color_conversion *color_conversion) {

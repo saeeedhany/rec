@@ -398,8 +398,7 @@ static int gsr_capture_portal_capture(gsr_capture *cap, gsr_capture_metadata *ca
             target_pos.y + ((self->pipewire_data.cursor_region.y - self->pipewire_data.region.y) * scale.y)
         };
 
-        self->params.egl->glEnable(GL_SCISSOR_TEST);
-        self->params.egl->glScissor(target_pos.x, target_pos.y, output_size.x, output_size.y);
+        gsr_color_conversion_begin_clip(color_conversion, target_pos, output_size);
 
         gsr_color_conversion_draw(color_conversion, self->texture_map.cursor_texture_id,
             (vec2i){cursor_pos.x, cursor_pos.y},
@@ -409,7 +408,7 @@ static int gsr_capture_portal_capture(gsr_capture *cap, gsr_capture_metadata *ca
             (vec2i){self->pipewire_data.cursor_region.width, self->pipewire_data.cursor_region.height},
             gsr_monitor_rotation_to_rotation(self->pipewire_data.rotation), capture_metadata->flip, GSR_SOURCE_COLOR_RGB, false);
 
-        self->params.egl->glDisable(GL_SCISSOR_TEST);
+        gsr_color_conversion_end_clip(color_conversion);
     }
 
     //self->params.egl->glFlush();

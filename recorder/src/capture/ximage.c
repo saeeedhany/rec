@@ -158,15 +158,14 @@ static int gsr_capture_ximage_capture(gsr_capture *cap, gsr_capture_metadata *ca
             target_pos.y + (self->params.cursor->position.y - self->params.cursor->hotspot.y - self->capture_pos.y) * scale.y
         };
 
-        self->params.egl->glEnable(GL_SCISSOR_TEST);
-        self->params.egl->glScissor(target_pos.x, target_pos.y, output_size.x, output_size.y);
+        gsr_color_conversion_begin_clip(color_conversion, target_pos, output_size);
 
         gsr_color_conversion_draw(color_conversion, self->params.cursor->texture_id,
             cursor_pos, (vec2i){self->params.cursor->size.x * scale.x, self->params.cursor->size.y * scale.y},
             (vec2i){0, 0}, self->params.cursor->size, self->params.cursor->size,
             GSR_ROT_0, capture_metadata->flip, GSR_SOURCE_COLOR_RGB, false);
 
-        self->params.egl->glDisable(GL_SCISSOR_TEST);
+        gsr_color_conversion_end_clip(color_conversion);
     }
 
     self->params.egl->glFlush();

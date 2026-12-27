@@ -11,6 +11,8 @@ typedef struct {
     unsigned long window;
     bool follow_focused; /* If this is set then |window| is ignored */
     bool record_cursor;
+    bool popups;
+    bool track_damage;
     vec2i output_resolution;
 } gsr_capture_xcomposite_params;
 
