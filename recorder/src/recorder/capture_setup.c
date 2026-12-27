@@ -5,9 +5,6 @@
 #include "../../include/capture/xcomposite.h"
 #include "../../include/capture/ximage.h"
 #include "../../include/capture/kms.h"
-#ifdef GSR_PORTAL
-#include "../../include/capture/portal.h"
-#endif
 #include "../../include/args_parser.h"
 #include "../../include/utils.h"
 #include "../../include/window/window.h"
@@ -368,32 +365,6 @@ static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, g
         }
 
         follow_focused = true;
-    } else if(capture_source->type == GSR_CAPTURE_SOURCE_TYPE_PORTAL) {
-#ifdef GSR_PORTAL
-        /* Desktop portal capture on x11 doesn't seem to be hardware accelerated */
-        if(!wayland) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "desktop portal capture is not supported on X11");
-            *error = GSR_ERROR_GENERIC;
-            return NULL;
-        }
-
-        gsr_capture_portal_params portal_params;
-        memset(&portal_params, 0, sizeof(portal_params));
-        portal_params.egl = egl;
-        portal_params.record_cursor = settings->record_cursor;
-        portal_params.restore_portal_session = settings->restore_portal_session;
-        portal_params.portal_session_token_filepath = settings->portal_session_token_filepath;
-        portal_params.output_resolution = settings->output_resolution;
-        capture = gsr_capture_portal_create(&portal_params);
-        if(!capture) {
-            *error = GSR_ERROR_GENERIC;
-            return NULL;
-        }
-#else
-        gsr_log(GSR_LOG_LEVEL_ERROR, "option '-w portal' used but GPU Screen Recorder was compiled without desktop portal support. Please recompile GPU Screen recorder with the -Dportal=true option");
-        *error = GSR_ERROR_UNSUPPORTED;
-        return NULL;
-#endif
     } else if(capture_source->type == GSR_CAPTURE_SOURCE_TYPE_REGION) {
         const int region_result = region_get_data(egl, &capture_source->region_size, &capture_source->region_pos, capture_source->name, sizeof(capture_source->name));
         if(region_result != GSR_ERROR_OK) {
@@ -424,7 +395,7 @@ static gsr_capture* create_capture_impl(const gsr_recorder_settings *settings, g
         }
     } else {
         if(wayland) {
-            gsr_log(GSR_LOG_LEVEL_ERROR, "GPU Screen Recorder window capture only works in a pure X11 session. Xwayland is not supported. You can record a monitor instead on wayland or use -w portal option which supports window capture if your wayland compositor supports window capture");
+            gsr_log(GSR_LOG_LEVEL_ERROR, "GPU Screen Recorder window capture only works in a pure X11 session. Xwayland is not supported. You can record a monitor instead on wayland");
             *error = GSR_ERROR_UNSUPPORTED;
             return NULL;
         }

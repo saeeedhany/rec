@@ -4,7 +4,7 @@ gpu-screen-recorder \- The fastest screen recording tool for Linux
 .SH SYNOPSIS
 .B gpu-screen-recorder
 .B \-w
-.I window_id|monitor|focused|portal|region
+.I window_id|monitor|focused|region
 .RI [ options ]
 .B \-o
 .I output_file
@@ -51,7 +51,7 @@ Minimal performance impact compared to traditional screen recorders
 .SH OPTIONS
 .SS Capture Options
 .TP
-.BI \-w " window_id|monitor|focused|portal|region"
+.BI \-w " window_id|monitor|focused|region"
 Specify what to record. This option is optional. When it's not used then
 .B \-a
 is required and only audio is recorded, for example:
@@ -74,9 +74,6 @@ Formats:
 .IP \(bu 3
 .B focused
 - Record the currently focused window (X11 only) (use with -s option)
-.IP \(bu 3
-.B portal
-- Use xdg-desktop-portal with PipeWire (Wayland only)
 .IP \(bu 3
 .B region
 - Record a specific region (use with
@@ -210,10 +207,6 @@ Start with the sources marked with mic: on or off (default: yes). SIGRTMIN+7 tur
 .BI \-cursor " yes|no"
 Record cursor (default: yes).
 .TP
-.BI \-restore\-portal\-session " yes|no"
-Restore previous portal session (used with -w portal option, default: no).
-.SS Audio Options
-.TP
 .BI \-a " audio_source"
 Audio device or application to record. Can be specified multiple times.
 Formats:
@@ -265,7 +258,7 @@ Audio bitrate in kbps (default: 128 for opus/flac, 160 for aac, 192 for mp3). 0 
 Video codec:
 .BR auto ", " h264 ", " hevc ", " av1 ", " vp8 ", " vp9 ", " hevc_hdr ", " av1_hdr ", " hevc_10bit ", " av1_10bit ", " h264_vulkan ", " hevc_vulkan ", " hevc_10bit_vulkan ", " av1_vulkan ", " av1_hdr_vulkan ", " av1_10bit_vulkan
 
-HDR options not available on X11 or portal capture. 10-bit capture reduces banding but may not be supported properly by all video players.
+HDR options not available on X11. 10-bit capture reduces banding but may not be supported properly by all video players.
 .br
 Vulkan codec options are experimental. They may not work properly on your system because of GPU driver issues.
 .br
@@ -284,7 +277,7 @@ Bitrate mode (default: auto -> qp). CBR recommended for replay buffer and live s
 QP means to capture with constant quality, even in motion, while VBR and CBR means to capture with constant size.
 .TP
 .BI \-fm " cfr|vfr|content"
-Frame rate mode: cfr (constant), vfr (variable), or content (match content) (default: vfr). Content mode is only available on X11 or portal capture.
+Frame rate mode: cfr (constant), vfr (variable), or content (match content) (default: vfr). Content mode is only available on X11.
 
 Content mode (-fm content) syncs video to the captured content and is recommended for smoothest video when the game is running
 at the same frame rate or lower than what you are trying to record at.
@@ -344,9 +337,6 @@ Load plugin (.so file). Can be specified multiple times.
 .TP
 .BI \-sc " script_path"
 Script to run after saving video. Receives filepath and type ("regular", "replay", "screenshot").
-.TP
-.BI \-portal\-session\-token\-filepath " path"
-Portal session token file (default: ~/.config/gpu-screen-recorder/restore_token).
 .TP
 .BI \-ffmpeg-opts " options"
 Additional arguments to pass to FFmpeg for the file in a list of key-values pairs in the format "key=value;key=value",
@@ -445,7 +435,7 @@ or
 which is faster.
 .TP
 .B \-\-list\-capture\-options
-List available capture sources (window, monitors, portal).
+List available capture sources (window, monitors).
 .TP
 .B \-\-list\-monitors
 List available monitors.

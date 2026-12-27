@@ -9,9 +9,6 @@
 #ifdef GSR_APP_AUDIO
 #include "../../include/pipewire_audio.h"
 #endif
-#ifdef GSR_PORTAL
-#include "../../include/dbus.h"
-#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -211,22 +208,6 @@ static void list_supported_capture_options(const gsr_window *window) {
     const int num_monitors = list_monitors(window);
     if(num_monitors > 0)
         puts("region");
-
-#ifdef GSR_PORTAL
-    // Desktop portal capture on x11 doesn't seem to be hardware accelerated
-    if(!wayland)
-        return;
-
-    gsr_dbus dbus;
-    if(!gsr_dbus_init(&dbus, NULL))
-        return;
-
-    char *session_handle = NULL;
-    if(gsr_dbus_screencast_create_session(&dbus, &session_handle) == 0)
-        puts("portal");
-
-    gsr_dbus_deinit(&dbus);
-#endif
 }
 
 int version_command(void *userdata) {

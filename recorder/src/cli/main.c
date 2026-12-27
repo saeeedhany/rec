@@ -349,9 +349,6 @@ static int validate_args_with_capture_sources(args_parser *arg_parser, const gsr
         }
     }
 
-    if(!arg_parser->settings.restore_portal_session && gsr_capture_sources_has_type(capture_sources, GSR_CAPTURE_SOURCE_TYPE_PORTAL))
-        gsr_log(GSR_LOG_LEVEL_INFO, "option '-w portal' was used without '-restore-portal-session yes'. The previous screencast session will be ignored");
-
     return GSR_ERROR_OK;
 }
 
@@ -624,11 +621,6 @@ static int run(args_parser *arg_parser) {
 
     gsr_capture_sources_get_monitor_to_capture(&capture_sources, windowing.window, monitor_to_capture, sizeof(monitor_to_capture));
 
-    if(gsr_capture_sources_has_type(&capture_sources, GSR_CAPTURE_SOURCE_TYPE_PORTAL) && video_codec_is_hdr(arg_parser->settings.video_codec)) {
-        gsr_log(GSR_LOG_LEVEL_WARNING, "portal capture option doesn't support hdr yet (PipeWire doesn't support hdr), the video will be tonemapped from hdr to sdr");
-        arg_parser->settings.video_codec = hdr_video_codec_to_sdr_video_codec(arg_parser->settings.video_codec);
-    }
-
     if(gsr_windowing_load_egl(&windowing, &windowing_params) != GSR_ERROR_OK) {
         exit_code = 1;
         goto done;
@@ -652,7 +644,7 @@ static int run(args_parser *arg_parser) {
     }
 
     if(!windowing.card_path_found) {
-        gsr_log(GSR_LOG_LEVEL_ERROR, "no /dev/dri/cardX device found. Make sure that you have at least one monitor connected or record a single window instead on X11 or record with the -w portal option");
+        gsr_log(GSR_LOG_LEVEL_ERROR, "no /dev/dri/cardX device found. Make sure that you have at least one monitor connected or record a single window instead on X11");
         exit_code = 2;
         goto done;
     }

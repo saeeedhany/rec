@@ -9,14 +9,13 @@
 
 typedef struct gsr_egl gsr_egl;
 
-#define NUM_ARGS 42
+#define NUM_ARGS 40
 
 typedef enum {
     GSR_CAPTURE_SOURCE_TYPE_WINDOW,
     GSR_CAPTURE_SOURCE_TYPE_FOCUSED_WINDOW,
     GSR_CAPTURE_SOURCE_TYPE_MONITOR,
-    GSR_CAPTURE_SOURCE_TYPE_REGION,
-    GSR_CAPTURE_SOURCE_TYPE_PORTAL
+    GSR_CAPTURE_SOURCE_TYPE_REGION
 } CaptureSourceType;
 
 typedef enum {

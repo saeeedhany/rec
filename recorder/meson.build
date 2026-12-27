@@ -65,7 +65,6 @@ src = [
     'src/defs.c',
     'src/plugins.c',
     'src/wayland_host_bridge.c',
-    'src/dbus.c',
     'src/sound.c',
     'src/cli/main.c',
 ]
@@ -125,15 +124,6 @@ if build_machine.system() == 'linux'
 endif
 
 uses_pipewire = false
-
-if get_option('portal') == true
-    src += [
-        'src/capture/portal.c',
-        'src/pipewire_video.c',
-    ]
-    add_project_arguments('-DGSR_PORTAL', language : 'c')
-    uses_pipewire = true
-endif
 
 if get_option('app_audio') == true
     src += [

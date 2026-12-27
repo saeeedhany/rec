@@ -66,8 +66,6 @@ static void capture_source_type_from_string(const char *capture_source_str, size
 
     if(size == 7 && memcmp(capture_source_str_n, "focused", 7) == 0) {
         capture_source->type = GSR_CAPTURE_SOURCE_TYPE_FOCUSED_WINDOW;
-    } else if(size == 6 && memcmp(capture_source_str_n, "portal", 6) == 0) {
-        capture_source->type = GSR_CAPTURE_SOURCE_TYPE_PORTAL;
     } else if(size == 6 && memcmp(capture_source_str_n, "region", 6) == 0) {
         capture_source->type = GSR_CAPTURE_SOURCE_TYPE_REGION;
     } else if(sscanf(capture_source_str_n, "%dx%d+%d+%d", &capture_source->region_size.x, &capture_source->region_size.y, &capture_source->region_pos.x, &capture_source->region_pos.y) == 4) {
