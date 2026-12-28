@@ -32,6 +32,7 @@ helper: recorder
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/rec $(DESTDIR)$(LIBDIR)/gpu-screen-recorder $(DESTDIR)$(LIBDIR)/rec-keys $(DESTDIR)$(LIBDIR)/share $(DESTDIR)$(LIBDIR)/trim.lua
+	-rmdir $(DESTDIR)$(LIBDIR)
 
 clean:
 	rm -f rec rec-keys

@@ -1,5 +1,8 @@
 #!/bin/sh
 cd "$(dirname "$0")"
+for tool in ffmpeg ffprobe; do
+	command -v "$tool" >/dev/null || { echo "the tests need: $tool" >&2; exit 1; }
+done
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir "$T/bin" "$T/v"
