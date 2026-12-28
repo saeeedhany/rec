@@ -55,6 +55,8 @@
 <h2 id="recording">Recording</h2>
 <h3 id="windows-record-but-regions-and-monitors-fail">Windows record, but regions and monitors fail</h3>
 <p>The helper is missing. Run <code>make helper</code>. If it was installed before, run it again, because some backup and copy tools drop the permission.</p>
+<h3 id="it-says-nvidia-refused-to-capture-the-screen">It says NVIDIA refused to capture the screen</h3>
+<p>NVIDIA cards allow only one screen capture at a time, and the replay counts as one. Turn the replay off with <code>rec replay</code>, or record a window instead.</p>
 <h3 id="it-says-no-video-encoder-is-supported">It says no video encoder is supported</h3>
 <p>Your graphics driver has no video encoding. On AMD and Intel, install the VAAPI driver of your system. On Fedora the standard drivers leave out H.264, and the ones from RPM Fusion include it. To encode on the processor instead, put this in <code>config.h</code>:</p>
 <pre><code>static const char *extraargs[] = { "-fallback-cpu-encoding", "yes", NULL };</code></pre>
