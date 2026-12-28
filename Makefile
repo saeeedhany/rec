@@ -1,5 +1,7 @@
 include config.mk
 
+unexport CPPFLAGS CFLAGS LDFLAGS
+
 all: deps rec rec-keys recorder
 
 deps:
