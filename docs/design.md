@@ -61,6 +61,16 @@ It draws an ordinary window over the recorded area, read from `rec.state` and `r
 
 `rec keys` holds `rec.keys.lock` and then becomes that program, so the lock is released when it ends for any reason.
 
+## Mouse clicks
+
+`rec clicks` runs the same program as `rec keys` with another argument and its own `rec.clicks.lock`. It asks for XInput 2.2, because older versions do not report clicks while a program holds the pointer, which every open menu does. The two run as separate processes, so the key display keeps version 2.0 and its protection for passwords.
+
+The ring is a see through window that ignores input. Without a compositor it is cut to the shape of the ring instead. While a button is down it asks for the pointer position about 60 times a second, and otherwise it sleeps.
+
+## Disk space
+
+`rec` checks the free space of the output folder every two seconds while recording. Below `diskwarn` it warns once, and below `diskstop` it sends the usual stop signal, so the file is finished normally.
+
 ## Trim and share
 
 `share.sh` does the work with ffmpeg and is started from `actions`, so the menu stays plain shell commands. It works in a hidden temporary folder next to the recording and moves the finished file into place, so a failed or cancelled job leaves nothing behind. Trimming a video encodes it again, because cutting without that can only start at a keyframe, up to two seconds away. The smaller copy computes the bitrate from the size and length, encodes in two passes, and lowers the bitrate if the result is still too big. `trim.lua` adds the marking keys to mpv.

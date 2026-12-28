@@ -168,6 +168,21 @@ recorded(char *what, size_t size, Window *w)
 	return what[0] != '\0';
 }
 
+static void
+attach(Window owner)
+{
+	static Window prev;
+
+	if (owner == prev)
+		return;
+	XUnmapWindow(dpy, win);
+	if (owner)
+		XSetTransientForHint(dpy, win, owner);
+	else
+		XDeleteProperty(dpy, win, XInternAtom(dpy, "WM_TRANSIENT_FOR", False));
+	prev = owner;
+}
+
 static Rect
 area(Window *owner)
 {
@@ -235,7 +250,6 @@ draw(void)
 	static PangoLayout *layout;
 	static cairo_surface_t *measure;
 	static GString *text;
-	static Window prev;
 	PangoFontDescription *font;
 	cairo_surface_t *surface;
 	cairo_t *cr;
@@ -282,14 +296,7 @@ draw(void)
 	pango_cairo_show_layout(cr, layout);
 	cairo_destroy(cr);
 	cairo_surface_destroy(surface);
-	if (owner != prev) {
-		XUnmapWindow(dpy, win);
-		if (owner)
-			XSetTransientForHint(dpy, win, owner);
-		else
-			XDeleteProperty(dpy, win, XInternAtom(dpy, "WM_TRANSIENT_FOR", False));
-		prev = owner;
-	}
+	attach(owner);
 	XSetWindowBackgroundPixmap(dpy, win, pix);
 	XMoveResizeWindow(dpy, win, r.x + (r.w - w) / 2, r.y + MAX(r.h - h - keymargin, 0), w, h);
 	XClearWindow(dpy, win);
@@ -307,33 +314,157 @@ now(void)
 	return t.tv_sec * 1000L + t.tv_nsec / 1000000;
 }
 
-int
-main(void)
+static int
+listen(int minor, const int *types, size_t n)
 {
-	XSetWindowAttributes at = { .override_redirect = True };
-	XClassHint ch = { "rec-keys", "rec-keys" };
 	unsigned char bits[XIMaskLen(XI_LASTEVENT)] = { 0 };
 	XIEventMask mask = { XIAllMasterDevices, sizeof(bits), bits };
-	struct pollfd fd;
-	XEvent ev;
-	long left, hide = 0;
-	int op, event, error, major = 2, minor = 0, changed;
+	int op, event, error, major = 2;
+	size_t i;
 
-	if (!(dpy = XOpenDisplay(NULL)))
-		return 1;
 	if (!XQueryExtension(dpy, "XInputExtension", &op, &event, &error) || XIQueryVersion(dpy, &major, &minor) != Success)
-		return 1;
-	XSetErrorHandler(ignoreerror);
-	root = DefaultRootWindow(dpy);
-	win = XCreateWindow(dpy, root, 0, 0, 1, 1, 0, CopyFromParent, InputOutput, CopyFromParent, CWOverrideRedirect, &at);
-	XSetClassHint(dpy, win, &ch);
-	XStoreName(dpy, win, "rec-keys");
-	XShapeCombineRectangles(dpy, win, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
-	XISetMask(bits, XI_RawKeyPress);
+		exit(1);
+	for (i = 0; i < n; i++)
+		XISetMask(bits, types[i]);
 	XISelectEvents(dpy, root, &mask, 1);
 	XFlush(dpy);
-	fd.fd = ConnectionNumber(dpy);
-	fd.events = POLLIN;
+	return op;
+}
+
+static void
+makewindow(char *name, int size, XVisualInfo *vi)
+{
+	XSetWindowAttributes at = { .override_redirect = True };
+	XClassHint ch = { name, name };
+
+	at.colormap = XCreateColormap(dpy, root, vi->visual, AllocNone);
+	win = XCreateWindow(dpy, root, 0, 0, size, size, 0, vi->depth, InputOutput, vi->visual,
+		CWOverrideRedirect | CWColormap | CWBackPixel | CWBorderPixel, &at);
+	XSetClassHint(dpy, win, &ch);
+	XStoreName(dpy, win, name);
+	XShapeCombineRectangles(dpy, win, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
+}
+
+static void
+ring(XVisualInfo *vi, int size, int button, int width)
+{
+	char sel[32];
+	cairo_surface_t *surface;
+	cairo_t *cr;
+	Pixmap pix, mask = None;
+	GC gc;
+
+	pix = XCreatePixmap(dpy, root, size, size, vi->depth);
+	surface = cairo_xlib_surface_create(dpy, pix, vi->visual, size, size);
+	cr = cairo_create(surface);
+	cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
+	cairo_paint(cr);
+	cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+	colour(cr, clickcolors[button - 1]);
+	cairo_set_line_width(cr, width);
+	cairo_arc(cr, size / 2.0, size / 2.0, (size - width) / 2.0 - 1, 0, 2 * G_PI);
+	cairo_stroke(cr);
+	cairo_destroy(cr);
+	cairo_surface_destroy(surface);
+	snprintf(sel, sizeof(sel), "_NET_WM_CM_S%d", DefaultScreen(dpy));
+	if (vi->depth != 32 || !XGetSelectionOwner(dpy, XInternAtom(dpy, sel, False))) {
+		mask = XCreatePixmap(dpy, root, size, size, 1);
+		gc = XCreateGC(dpy, mask, 0, NULL);
+		XFillRectangle(dpy, mask, gc, 0, 0, size, size);
+		XSetForeground(dpy, gc, 1);
+		XSetLineAttributes(dpy, gc, width, LineSolid, CapButt, JoinMiter);
+		XDrawArc(dpy, mask, gc, width / 2 + 1, width / 2 + 1, size - width - 2, size - width - 2, 0, 360 * 64);
+		XFreeGC(dpy, gc);
+	}
+	XShapeCombineMask(dpy, win, ShapeBounding, 0, 0, mask, ShapeSet);
+	if (mask)
+		XFreePixmap(dpy, mask);
+	XSetWindowBackgroundPixmap(dpy, win, pix);
+	XClearWindow(dpy, win);
+	XFreePixmap(dpy, pix);
+}
+
+static int
+follow(int size)
+{
+	Window w, kid;
+	unsigned int mask;
+	int x, y, wx, wy;
+
+	if (!XQueryPointer(dpy, root, &w, &kid, &x, &y, &wx, &wy, &mask))
+		return 0;
+	XMoveWindow(dpy, win, x - size / 2, y - size / 2);
+	return mask & (Button1Mask | Button2Mask | Button3Mask);
+}
+
+static void
+showclicks(void)
+{
+	const int types[] = { XI_RawButtonPress };
+	const int size = MAX(clicksize, clickwidth * 4 + 4);
+	struct pollfd fd = { ConnectionNumber(dpy), POLLIN, 0 };
+	XVisualInfo vi;
+	Window owner;
+	XEvent ev;
+	char what[128];
+	long thin = 0, hide = 0, left, t;
+	int op, button, held = 0, last = 1;
+
+	if (!XMatchVisualInfo(dpy, DefaultScreen(dpy), 32, TrueColor, &vi) &&
+	    !XMatchVisualInfo(dpy, DefaultScreen(dpy), DefaultDepth(dpy, DefaultScreen(dpy)), TrueColor, &vi))
+		exit(1);
+	makewindow("rec-clicks", size, &vi);
+	op = listen(2, types, LEN(types));
+	for (;;) {
+		while (XPending(dpy)) {
+			XNextEvent(dpy, &ev);
+			if (ev.type != GenericEvent || ev.xcookie.extension != op || !XGetEventData(dpy, &ev.xcookie))
+				continue;
+			button = ((XIRawEvent *)ev.xcookie.data)->detail;
+			if (button >= 1 && button <= (int)LEN(clickcolors)) {
+				last = button;
+				recorded(what, sizeof(what), &owner);
+				attach(owner);
+				held = 1;
+				follow(size);
+				ring(&vi, size, button, clickwidth * 2);
+				XMapRaised(dpy, win);
+				thin = now() + clicktime / 3;
+				hide = now() + clicktime;
+			}
+			XFreeEventData(dpy, &ev.xcookie);
+		}
+		t = now();
+		if (held && !(held = follow(size)))
+			hide = MAX(hide, t + clicktime / 2);
+		if (thin && !held && t >= thin) {
+			ring(&vi, size, last, clickwidth);
+			XRaiseWindow(dpy, win);
+			thin = 0;
+		}
+		if (hide && !held && t >= hide) {
+			XUnmapWindow(dpy, win);
+			hide = 0;
+		}
+		XFlush(dpy);
+		left = held ? 16 : thin ? thin - t : hide ? hide - t : -1;
+		if (!XPending(dpy))
+			poll(&fd, 1, left);
+	}
+}
+
+static void
+showkeys(void)
+{
+	const int types[] = { XI_RawKeyPress };
+	struct pollfd fd = { ConnectionNumber(dpy), POLLIN, 0 };
+	XVisualInfo vi = { .visual = DefaultVisual(dpy, DefaultScreen(dpy)), .depth = DefaultDepth(dpy, DefaultScreen(dpy)) };
+	XEvent ev;
+	long left, hide = 0;
+	int op, changed;
+
+	makewindow("rec-keys", 1, &vi);
+	op = listen(0, types, LEN(types));
 	for (;;) {
 		changed = 0;
 		while (XPending(dpy)) {
@@ -361,4 +492,18 @@ main(void)
 		if (!XPending(dpy))
 			poll(&fd, 1, left);
 	}
+}
+
+int
+main(int argc, char *argv[])
+{
+	if (!(dpy = XOpenDisplay(NULL)))
+		return 1;
+	XSetErrorHandler(ignoreerror);
+	root = DefaultRootWindow(dpy);
+	if (argc == 2 && !strcmp(argv[1], "clicks"))
+		showclicks();
+	else
+		showkeys();
+	return 0;
 }

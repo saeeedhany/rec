@@ -8,6 +8,8 @@ static const char *quality     = "very_high";
 static const char *cursor      = "yes";
 static const int popups        = 1;
 static const int keepawake     = 1;
+static const int diskwarn      = 2000;
+static const int diskstop      = 500;
 
 static const char *audio[]     = { "volume:100:default_output|volume:100:mic:default_input", NULL };
 static const char *extraargs[] = { NULL };
@@ -44,4 +46,9 @@ static const char *keybg       = "#1e1e2e";
 static const int keypad        = 16;
 static const int keymargin     = 40;
 static const int keytime       = 2000;
+
+static const char *clickcolors[] = { "#f9e2af", "#a6e3a1", "#89b4fa" };
+static const int clicksize     = 48;
+static const int clickwidth    = 3;
+static const int clicktime     = 400;
 #endif
