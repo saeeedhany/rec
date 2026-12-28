@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en" class="docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Internals: rec</title>
+<meta name="description" content="How rec works inside, and how to change it.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try { if (localStorage.side === "closed") document.documentElement.classList.add("closed") } catch (e) {}</script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="bar">
+<div class="bar-in">
+<button class="toggle" type="button" aria-controls="side" aria-expanded="true" aria-label="Sidebar" title="Show or hide the sidebar">
+<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M8 3.5v13"/><rect class="pane" x="2.5" y="3.5" width="5.5" height="13" rx="2"/></svg>
+</button>
+<a class="name" href="index.html">rec</a>
+<a href="install.html">Install</a>
+<a href="guide.html">Guide</a>
+<a href="rec.1.html">Manual</a>
+<a class="out" href="https://github.com/saeeedhany/rec">GitHub</a>
+</div>
+</header>
+
+<div class="shell">
+<nav id="side" class="side" aria-label="Documentation"><div class="side-in">
+<h2>Use</h2><ul>
+<li><a href="install.html">Install</a></li>
+<li><a href="guide.html">Guide</a></li>
+<li><a href="problems.html">Problems</a></li>
+</ul><h2>Reference</h2><ul>
+<li><a href="rec.1.html">rec(1)</a></li>
+<li><a href="rec-config.5.html">rec-config(5)</a></li>
+<li><a href="internals.html" aria-current="page">Internals</a><ul class="inner"><li><a href="#the-parts">The parts</a></li><li><a href="#a-recording-step-by-step">A recording, step by step</a></li><li><a href="#signals">Signals</a></li><li><a href="#popups">Popups</a></li><li><a href="#microphone">Microphone</a></li><li><a href="#sound-from-one-app">Sound from one app</a></li><li><a href="#zoom">Zoom</a></li><li><a href="#keys-and-clicks">Keys and clicks</a></li><li><a href="#drawing">Drawing</a></li><li><a href="#replay">Replay</a></li><li><a href="#trim-and-share">Trim and share</a></li><li><a href="#changes-in-the-fork">Changes in the fork</a></li><li><a href="#add-a-target">Add a target</a></li><li><a href="#tests">Tests</a></li></ul></li></ul>
+</div></nav>
+<main id="text" class="page">
+<h1>Internals</h1>
+<p class="lead">For people who want to change rec or build on it. The code is small enough to read in an evening.</p>
+
+<h2 id="the-parts">The parts</h2>
+<dl>
+<dt>rec.c</dt><dd>The command. It chooses the target, starts the recorder, passes signals on and shows messages. It needs only Xlib, Xrandr and Xss.</dd>
+<dt>keys.c</dt><dd>A second program, <code>rec-keys</code>, that shows keys, clicks and drawings. It is separate so that rec itself does not need Pango.</dd>
+<dt>share.sh and trim.lua</dt><dd>Trimming, smaller copies and gifs with ffmpeg and mpv.</dd>
+<dt>recorder/</dt><dd>A fork of gpu-screen-recorder 6.2.4. It captures and encodes on the graphics card. FFmpeg is linked in, so a system update of FFmpeg cannot break it.</dd>
+<dt>config.def.h</dt><dd>The default settings, copied to <code>config.h</code> by the first build.</dd>
+<dt>man/ and site/</dt><dd>The manual pages and the source of this site. <code>make site</code> writes it to <code>docs/</code>.</dd>
+</dl>
+
+<h2 id="a-recording-step-by-step">A recording, step by step</h2>
+<ol>
+<li>rec takes a lock on <code>rec.lock</code> in <code>$XDG_RUNTIME_DIR</code> and writes its process id in it. If the lock is taken, it sends SIGINT to the owner instead, which stops the running recording.</li>
+<li>It lets you choose the target and stores it in <code>rec.last</code>.</li>
+<li>It shows the start message and waits until it has faded.</li>
+<li>It starts the recorder directly, without a shell, with its messages going to <code>rec.log</code>.</li>
+<li>It waits for signals, checks the disk every two seconds, and keeps <code>rec.state</code> up to date.</li>
+<li>On stop it sends SIGINT to the recorder and waits, so the file is always finished properly.</li>
+<li>It releases the lock before showing the menu, so a new recording can start while the menu is open.</li>
+</ol>
+<p>The kernel drops the lock when rec ends for any reason, so a crash never leaves a stale one. If rec dies, the recorder receives SIGINT and still finishes the file.</p>
+
+<h2 id="signals">Signals</h2>
+<h3 id="to-rec">To rec</h3>
+<dl>
+<dt>SIGINT, SIGTERM, SIGHUP</dt><dd>Stop and save.</dd>
+<dt>SIGUSR2</dt><dd>Pause or resume. In the replay, save.</dd>
+<dt>SIGUSR1</dt><dd>Read the microphone switch again.</dd>
+</dl>
+<h3 id="to-the-recorder">To the recorder</h3>
+<dl>
+<dt>SIGINT</dt><dd>Stop and save.</dd>
+<dt>SIGUSR2</dt><dd>Pause or resume.</dd>
+<dt>SIGUSR1</dt><dd>Save the replay.</dd>
+<dt>SIGRTMIN+7 and SIGRTMIN+8</dt><dd>Microphone on, microphone off.</dd>
+<dt>SIGRTMIN+9 and SIGRTMIN+10</dt><dd>Zoom in, zoom out.</dd>
+</dl>
+<p>Microphone and zoom use one signal for each state instead of a toggle, so a repeated signal does no harm.</p>
+
+<h2 id="popups">Popups</h2>
+<p>A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program. The recorder draws its live contents over the window at the matching place and size, with the pointer on top.</p>
+<p>The displays of keys, clicks and drawings mark themselves as transient for the recorded window. That is why they appear in window recordings, and why <code>popups</code> controls them.</p>
+
+<h2 id="microphone">Microphone</h2>
+<p>The device is opened when it is turned on and closed when it is turned off, with silence in between. Keeping it open would show it as in use all the time and switch Bluetooth headsets to call quality. Each switch fades over one audio frame, so there is no click.</p>
+
+<h2 id="sound-from-one-app">Sound from one app</h2>
+<p>The choice is stored in <code>rec.app</code>. When a recording starts, <code>default_output</code> in <code>audio</code> becomes <code>app:NAME</code>. Each app in a track with a volume or a microphone gets its own stream and is mixed like a device.</p>
+
+<h2 id="zoom">Zoom</h2>
+<p>rec finds the held key that is not a modifier, sends the zoom signal, checks the key about 100 times a second, and sends the other signal when it is released.</p>
+<p>The recorder scales everything it draws in one place, so the picture, popups and pointer stay together. The level and position move like a spring that does not overshoot. The pointer can move inside the middle 30 percent of the picture before the picture follows.</p>
+<p>The key display must not zoom. While zoomed, the recorder owns the X selection <code>_REC_ZOOM</code>. <code>rec-keys</code> sees that and moves its window below the screen, and the recorder draws that window at its normal place.</p>
+
+<h2 id="keys-and-clicks">Keys and clicks</h2>
+<p>Pressed keys are read with XInput 2.0 and not later on purpose. From 2.1 on, key events are also delivered while another program holds the keyboard, which would show a password typed into a screen locker.</p>
+<p>Clicks need XInput 2.2, because older versions do not report them while a menu is open. The two run as separate processes, so the key display keeps its protection.</p>
+
+<h2 id="drawing">Drawing</h2>
+<p>While the key is held, the program holds the pointer, so clicks do not reach other programs. It owns the X selection <code>_REC_DRAW</code> meanwhile, which tells the click rings to stay away.</p>
+<p>The drawing is one window over the whole screen, cut to the shape of the strokes. Without the cut, a compositor with background blur would blur everything behind it. A growing line only draws its new piece, at most every 12 ms, so long lines do not slow the recording down.</p>
+
+<h2 id="replay">Replay</h2>
+<p>The replay is a second recorder with a buffer in memory. It has its own lock, state and log, named <code>rec.replay</code>. The recorder prints the path of each saved file, and rec renames it and shows the menu in a separate process, so you can save again meanwhile.</p>
+
+<h2 id="trim-and-share">Trim and share</h2>
+<p>All work happens in a hidden folder next to the recording, and the finished file is moved into place at the end. A failed or cancelled job leaves nothing behind.</p>
+<p>The smaller copy computes the bitrate from the size and the length, encodes in two passes, and tries again with less if the result is still too big.</p>
+
+<h2 id="changes-in-the-fork">Changes in the fork</h2>
+<p>The fork fixes and adds these things compared to the original 6.2.4:</p>
+<ol>
+<li>The picture follows a window resize on the next frame instead of after a second.</li>
+<li>Popups are captured with their window.</li>
+<li>A window border no longer squeezes the picture.</li>
+<li>Volume for each source, and a microphone that switches during a recording.</li>
+<li>Zoom.</li>
+<li>Webcam, desktop portal, Wayland and streaming support are removed.</li>
+</ol>
+
+<h2 id="add-a-target">Add a target</h2>
+<p>Write a function in <code>rec.c</code> above the <code>modes</code> list that fills in a <code>Target</code>, and add it to the list with its name. This one records the top half of a 1920x1080 screen as <code>rec half</code>:</p>
+<pre><code>static int
+pickhalf(Target *t)
+{
+    snprintf(t-&gt;what, sizeof(t-&gt;what), "1920x540+0+0");
+    return 1;
+}
+
+static const Mode modes[] = {
+    { "half", pickhalf },
+    ...
+};</code></pre>
+<p>Return 0 to cancel without a message. <code>rec last</code> and <code>rec -t</code> work with the new target by themselves.</p>
+
+<h2 id="tests">Tests</h2>
+<pre><code>make test</code></pre>
+<p>The tests run on a hidden screen with a fake recorder, so nothing appears on yours. They need more programs. On Arch:</p>
+<pre><code>sudo pacman -S --needed xorg-server-xvfb xdotool xterm \
+    xorg-xwininfo xorg-xprop xorg-xset ffmpeg python</code></pre>
+<p>On Debian and Ubuntu:</p>
+<pre><code>sudo apt install xvfb xdotool xterm x11-utils \
+    x11-xserver-utils ffmpeg</code></pre>
+<p>On Fedora:</p>
+<pre><code>sudo dnf install xorg-x11-server-Xvfb xdotool xterm \
+    xwininfo xprop xset ffmpeg</code></pre>
+<p>The <code>ffmpeg</code> package comes from RPM Fusion. The tests for trimming fail with <code>ffmpeg-free</code>.</p>
+
+<footer class="turn"><a class="previous" href="rec-config.5.html"><span>Previous</span>rec-config(5)</a></footer>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#the-parts">The parts</a></li><li><a href="#a-recording-step-by-step">A recording, step by step</a></li><li><a href="#signals">Signals</a></li><li><a href="#popups">Popups</a></li><li><a href="#microphone">Microphone</a></li><li><a href="#sound-from-one-app">Sound from one app</a></li><li><a href="#zoom">Zoom</a></li><li><a href="#keys-and-clicks">Keys and clicks</a></li><li><a href="#drawing">Drawing</a></li><li><a href="#replay">Replay</a></li><li><a href="#trim-and-share">Trim and share</a></li><li><a href="#changes-in-the-fork">Changes in the fork</a></li><li><a href="#add-a-target">Add a target</a></li><li><a href="#tests">Tests</a></li></ul></aside>
+</div>
+<div class="shade"></div>
+</body>
+</html>

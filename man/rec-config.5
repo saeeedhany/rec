@@ -1,0 +1,330 @@
+.TH REC-CONFIG 5 "December 2026" "rec 0.1" "File Formats"
+.SH NAME
+rec\-config \- settings of rec in config.h
+.SH DESCRIPTION
+.BR rec (1)
+is customized by editing
+.I config.h
+in its source folder and installing again:
+.PP
+.EX
+    make install
+.EE
+.PP
+The first build creates
+.I config.h
+as a copy of
+.IR config.def.h ,
+which holds the defaults.
+Only
+.I config.h
+is yours: updates never change it.
+When an update adds a setting, the build stops and names the missing one.
+Copy its line from
+.IR config.def.h .
+.PP
+The file is C.
+Text goes in quotes, every line ends with a semicolon, and a list ends with
+.BR NULL .
+Yes or no settings are 1 or 0.
+Colors are written as
+.B """#rrggbb"""
+or as an X color name.
+.SH RECORDING
+.TP
+.BR outdir " = ""~/videos"""
+Folder for finished files.
+It is created when needed.
+.B ~
+at the start is your home folder.
+.TP
+.BR nameformat " = ""rec_%Y\-%m\-%d_%H%M%S"""
+File name without its ending, in the format of
+.BR strftime (3).
+.TP
+.BR container " = ""mp4"""
+File type of videos,
+.BR """mp4""" " or " """mkv""" .
+Both stay playable if the computer crashes while recording.
+More programs open mp4.
+.TP
+.BR soundtype " = ""mp3"""
+File type of
+.BR "rec sound" .
+Only mp3 works.
+.TP
+.BR framerate " = ""60"""
+Highest number of frames per second.
+.TP
+.BR quality " = ""very_high"""
+One of
+.BR """medium""" ", " """high""" ", " """very_high""" " and " """ultra""" .
+Higher makes larger files.
+.TP
+.BR cursor " = ""yes"""
+Show the pointer in the video.
+Set it to
+.B """no"""
+to hide it.
+.TP
+.BR popups " = 1"
+Include menus and dialogs of a recorded window.
+With 0, pressed keys, click rings and drawings are also missing from window recordings.
+.TP
+.BR keepawake " = 1"
+Keep the screen from turning off or locking by itself while recording.
+.TP
+.BR extraargs " = { NULL }"
+More options for the recorder, each word in its own quotes.
+They are listed in
+.IR recorder/gpu\-screen\-recorder.1 .
+They are not used by
+.BR "rec sound" .
+See
+.B EXAMPLES
+for encoding without a graphics card.
+.TP
+.BR recorder " = LIBDIR ""/gpu\-screen\-recorder"""
+The recorder program.
+There is normally no reason to change it.
+.SH DISK SPACE
+Both are in MB, and 0 turns them off.
+.TP
+.BR diskwarn " = 2000"
+Warn when less than this is free.
+.TP
+.BR diskstop " = 500"
+Stop and save when less than this is free, and refuse to start.
+.SH SOUND
+.TP
+.BR audio " = { ""volume:100:default_output|volume:100:mic:default_input"", NULL }"
+What is heard in the recording.
+Each entry in the list becomes its own track in the video.
+Sources joined with
+.B |
+are mixed into one track.
+Most players play only the first track.
+.IP
+A source is one of:
+.RS
+.TP 24
+.B default_output
+everything you hear
+.TP 24
+.B default_input
+the default microphone
+.TP 24
+.BI device: name
+one device
+.TP 24
+.BI app: name
+one program
+.TP 24
+.BI app\-inverse: name
+everything except one program
+.RE
+.IP
+Two words can come before a source.
+.BI volume: N :
+sets its volume in percent, from 0 to 1000.
+.B mic:
+marks the source that
+.B rec mic
+turns on and off.
+A source without
+.B mic:
+is always recorded.
+.IP
+Lower the numbers if a loud mix sounds distorted, or raise the microphone if your voice is too quiet.
+.B rec app
+puts the chosen program in the place of
+.BR default_output .
+.IP
+To list the names of your devices, run
+.B ~/.local/lib/rec/gpu\-screen\-recorder \-\-list\-audio\-devices
+.TP
+.BR appmenu " = { ""dmenu"", ""\-l"", ""8"", ""\-p"", ""sound from"", NULL }"
+The menu of
+.BR "rec app" .
+Any program works that reads lines and prints the chosen one.
+.SH MESSAGES
+.TP
+.BR notifycmd " = { ""notify\-send"", ""\-a"", ""rec"", ""\-u"", ""low"", NULL }"
+The command that shows messages.
+.B { NULL }
+turns off every message, the menu of saved files and the wait before a recording.
+.TP
+.BR starttext " = ""super + ctrl + s to stop"""
+Text of the start message.
+Change it when you change the stop shortcut.
+.TP
+.BR startdelay " = 1000"
+How long the start message is shown, in milliseconds.
+With 0 there is no message and recording starts at once.
+.TP
+.BR fadedelay " = 300"
+How long to wait after that, in milliseconds, so the message has time to fade out.
+.TP
+.BR menudelay " = 10000"
+How long the message of a saved file stays, in milliseconds.
+.TP
+.B actions
+The menu of a saved file.
+Each entry is a label and a shell command:
+.IP
+.EX
+    { "play", "exec mpv \-\-force\-window \e"$1\e"" },
+.EE
+.IP
+.B $1
+is the file and
+.B $REC
+is the path of
+.B rec
+itself.
+The last entry must be
+.BR "{ NULL, NULL }" .
+.IP
+The defaults use
+.BR mpv ", " ffmpeg ", " xclip ", " st ", " nnn " and " gio .
+Replace
+.B st \-e nnn
+with your own terminal and file manager.
+.IP
+Three jobs are done by the included script
+.BR LIBDIR\~"/share" :
+.RS
+.TP 28
+.B share trim FILE
+trim in mpv
+.TP 28
+.B share small 10 FILE
+make a copy under 10 MB
+.TP 28
+.B share gif 12 640 FILE
+make a gif with 12 frames per second, up to 640 pixels wide
+.RE
+.SH SELECTION
+.TP
+.BR bordercolor " = ""#e06c75"""
+Color of the frame while selecting.
+.TP
+.BR borderwidth " = 2"
+Width of the frame in pixels.
+.TP
+.BR mindrag " = 8"
+A drag of at most this many pixels counts as a click.
+.SH PRESSED KEYS
+.TP
+.BR keyfont " = ""sans bold 20"""
+Font and size, as a Pango font name.
+.TP
+.BR keyfg " = ""#ffffff"""
+Text color.
+.TP
+.BR keybg " = ""#1e1e2e"""
+Background color.
+.TP
+.BR keypad " = 16"
+Space around the text in pixels.
+.TP
+.BR keymargin " = 40"
+Distance from the bottom of the recorded area in pixels.
+.TP
+.BR keytime " = 2000"
+How long keys stay after the last one, in milliseconds.
+.SH MOUSE CLICKS
+.TP
+.BR clickcolors " = { ""#f9e2af"", ""#a6e3a1"", ""#89b4fa"" }"
+Colors for the left, middle and right button.
+This list has no
+.BR NULL .
+.TP
+.BR clicksize " = 48"
+Size of the ring in pixels.
+.TP
+.BR clickwidth " = 3"
+Line width in pixels.
+It is twice as wide at first.
+.TP
+.BR clicktime " = 400"
+How long the ring stays, in milliseconds.
+.SH ZOOM
+.TP
+.BR zoomlevel " = ""2"""
+How close it gets, from 1 to 10.
+Text gets softer at higher levels, because the video cannot show more detail than the screen has.
+.TP
+.BR zoomtime " = ""500"""
+How long the movement takes in milliseconds, from 50 to 5000.
+.SH DRAWING
+.TP
+.BR drawcolor " = ""#f38ba8"""
+Color of the lines.
+.TP
+.BR drawwidth " = 5"
+Line width in pixels.
+Arrow heads grow with it.
+.SH INSTANT REPLAY
+.TP
+.BR replaytime " = ""30"""
+How many seconds are kept, from 2 to 86400.
+Longer uses more memory.
+.TP
+.BR replayformat " = ""replay_%Y\-%m\-%d_%H%M%S"""
+File name of saved replays, like
+.BR nameformat .
+.TP
+.BR replaytext " = ""super + ctrl + v saves the last 30 seconds"""
+Text of the message when the replay is turned on.
+Change it together with
+.BR replaytime .
+.SH BUILD SETTINGS
+These are in
+.IR config.mk .
+.TP
+.BR PREFIX " = $(HOME)/.local"
+Where everything is installed.
+.TP
+.BR HELPERDIR " = /usr/local/bin"
+Where
+.B make helper
+puts the program that is allowed to read the screen.
+.SH EXAMPLES
+Smaller files with 30 frames per second:
+.PP
+.EX
+    static const char *framerate = "30";
+    static const char *quality   = "high";
+.EE
+.PP
+Encode on the processor when the graphics card cannot:
+.PP
+.EX
+    static const char *extraargs[] = { "\-fallback\-cpu\-encoding", "yes", NULL };
+.EE
+.PP
+Put your voice in a track of its own:
+.PP
+.EX
+    static const char *audio[] = {
+        "default_output",
+        "mic:default_input",
+        NULL
+    };
+.EE
+.PP
+Use rofi to choose the app:
+.PP
+.EX
+    static const char *appmenu[] = { "rofi", "\-dmenu", "\-p", "sound from", NULL };
+.EE
+.PP
+Add an action that uploads the file with your own script:
+.PP
+.EX
+    { "upload", "exec upload \e"$1\e"" },
+.EE
+.SH SEE ALSO
+.BR rec (1),
+.BR strftime (3)

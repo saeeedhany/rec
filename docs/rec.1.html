@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en" class="docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>rec(1): rec</title>
+<meta name="description" content="The manual page of rec: every command, file and exit status.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try { if (localStorage.side === "closed") document.documentElement.classList.add("closed") } catch (e) {}</script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="bar">
+<div class="bar-in">
+<button class="toggle" type="button" aria-controls="side" aria-expanded="true" aria-label="Sidebar" title="Show or hide the sidebar">
+<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M8 3.5v13"/><rect class="pane" x="2.5" y="3.5" width="5.5" height="13" rx="2"/></svg>
+</button>
+<a class="name" href="index.html">rec</a>
+<a href="install.html">Install</a>
+<a href="guide.html">Guide</a>
+<a href="rec.1.html">Manual</a>
+<a class="out" href="https://github.com/saeeedhany/rec">GitHub</a>
+</div>
+</header>
+
+<div class="shell">
+<nav id="side" class="side" aria-label="Documentation"><div class="side-in">
+<h2>Use</h2><ul>
+<li><a href="install.html">Install</a></li>
+<li><a href="guide.html">Guide</a></li>
+<li><a href="problems.html">Problems</a></li>
+</ul><h2>Reference</h2><ul>
+<li><a href="rec.1.html" aria-current="page">rec(1)</a><ul class="inner"><li><a href="#name">Name</a></li><li><a href="#synopsis">Synopsis</a></li><li><a href="#description">Description</a></li><li><a href="#targets">Targets</a></li><li><a href="#control">Control</a></li><li><a href="#sound">Sound</a></li><li><a href="#on-screen">On screen</a></li><li><a href="#instant-replay">Instant replay</a></li><li><a href="#files-and-sharing">Files and sharing</a></li><li><a href="#options">Options</a></li><li><a href="#behavior">Behavior</a></li><li><a href="#exit-status">Exit status</a></li><li><a href="#environment">Environment</a></li><li><a href="#files">Files</a></li><li><a href="#examples">Examples</a></li><li><a href="#limits">Limits</a></li><li><a href="#see-also">See also</a></li><li><a href="#authors">Authors</a></li></ul></li>
+<li><a href="rec-config.5.html">rec-config(5)</a></li>
+<li><a href="internals.html">Internals</a></li></ul>
+</div></nav>
+<main id="text" class="man">
+<div class="manbar"><span>REC(1)</span><span>User Commands</span><span>REC(1)</span></div>
+<h2 id="name">Name</h2>
+<p>rec - record the screen with one key press</p>
+<h2 id="synopsis">Synopsis</h2>
+<p><b>rec</b>
+[<b>-t</b>
+<i>time</i>]
+<b>select</b>|<b>area</b>|<b>full</b>|<b>last</b>|<b>sound</b>
+<br><b>rec stop</b>
+<br><b>rec pause</b>
+<br><b>rec mic</b>
+<br><b>rec app</b>
+<br><b>rec keys</b>
+<br><b>rec clicks</b>
+<br><b>rec zoom</b>
+<br><b>rec draw</b>
+<br><b>rec replay</b>
+<br><b>rec save</b>
+<br><b>rec menu</b>
+<i>file</i>
+<br><b>rec -v</b></p>
+<h2 id="description">Description</h2>
+<p><b>rec</b>
+records the screen, a window, a region or only sound on Linux with X11.
+It has no window of its own.
+Every action is one short command, meant to be bound to a key in a program such as
+<b>sxhkd</b>(1)
+or in the settings of a window manager.</p>
+<p>A recording starts with one of the target commands and ends with
+<b>rec stop</b>.
+The finished file is saved in
+<i>~/videos</i>
+and a notification offers to play, trim or share it.</p>
+<p>All settings are compiled in from
+<i>config.h</i>,
+which is described in
+<a href="rec-config.5.html"><b>rec-config</b>(5)</a>.</p>
+<h2 id="targets">Targets</h2>
+<p>These commands choose what to record and start.
+Only one recording runs at a time.
+Running any of them during a recording stops it and saves it, so one key can both start and stop.</p>
+<dl>
+<dt id="rec-select"><b>rec select</b></dt><dd>
+<p>The pointer becomes a crosshair.
+Drag with the left button to record that region, or click a window to record only that window.
+Escape or a right click cancels.</p>
+<p>A recorded window can be moved or covered by others, and the video still shows only that window.
+Its menus and dialogs are included.</p>
+</dd>
+<dt id="rec-area"><b>rec area</b></dt><dd>
+<p>Click a window to record the part of the screen it covers at that moment.
+Unlike a recorded window, the area stays in place, and anything that passes over it is in the video.</p>
+</dd>
+<dt id="rec-full"><b>rec full</b></dt><dd>
+<p>Record the whole monitor that the pointer is on.</p>
+</dd>
+<dt id="rec-last"><b>rec last</b></dt><dd>
+<p>Record the last target again, without choosing it.
+This works for regions, windows, areas, monitors and sound.
+If the window has been closed, a message says so and nothing starts.
+The last target is forgotten at logout.</p>
+</dd>
+<dt id="rec-sound"><b>rec sound</b></dt><dd>
+<p>Record only sound, to an mp3 file.</p>
+</dd></dl>
+<h2 id="control">Control</h2>
+<dl>
+<dt id="rec-stop"><b>rec stop</b></dt><dd>
+<p>Stop and save.
+During the short wait before a recording starts, this cancels it and no file is made.</p>
+</dd>
+<dt id="rec-pause"><b>rec pause</b></dt><dd>
+<p>Pause, or resume when paused.
+The paused time is not in the video.</p>
+</dd></dl>
+<h2 id="sound">Sound</h2>
+<dl>
+<dt id="rec-mic"><b>rec mic</b></dt><dd>
+<p>Turn the microphone on or off.
+It can be switched before or during a recording and in the replay.
+The microphone is off after login, and it is only open while it is on.</p>
+</dd>
+<dt id="rec-app"><b>rec app</b></dt><dd>
+<p>Show a list of the programs that are playing sound and choose one.
+The next recordings contain only the sound of that program, plus the microphone if it is on.
+Choose
+<b>all sound</b>
+to go back.</p>
+<p>The choice is kept by name until logout, so the program can be closed and opened again, even during a recording.
+A name can also be typed for a program that is not playing yet.
+If it never plays, the recording has no sound from it.
+Changing the choice during a recording takes effect in the next one.
+This needs PipeWire.</p>
+</dd></dl>
+<h2 id="on-screen">On screen</h2>
+<p>These work in every mode with a picture, and also when nothing is recording, except for
+<b>rec zoom</b>.
+In a recorded window they appear only when
+<b>popups</b>
+is 1, which is the default.</p>
+<dl>
+<dt id="rec-keys"><b>rec keys</b></dt><dd>
+<p>Show the keys that are pressed at the bottom of the recorded area, or hide them again.
+Repeated keys are counted, and typed text is joined into words.</p>
+<p>Everything typed is visible while this is on, passwords included.
+Keys pressed while another program has locked the keyboard, such as a screen locker, are not shown.</p>
+</dd>
+<dt id="rec-clicks"><b>rec clicks</b></dt><dd>
+<p>Show a ring around the pointer at every mouse click, or turn it off again.
+The ring is thick at first, follows a drag, and has its own color for the left, middle and right button.</p>
+</dd>
+<dt id="rec-zoom"><b>rec zoom</b></dt><dd>
+<p>Zoom in on the pointer while the key that started the command is held, and back out when it is released.
+Only the video zooms, not the screen.
+The picture stays still for small movements of the pointer and follows larger ones.</p>
+<p>The command must be started from a key.
+Without a held key it ends at once.
+When nothing is recording it does nothing.</p>
+</dd>
+<dt id="rec-draw"><b>rec draw</b></dt><dd>
+<p>Draw on the screen while the key that started the command is held:</p>
+<dl>
+<dt>drag left</dt><dd>
+<p>draw freehand</p>
+</dd>
+<dt>shift and drag left</dt><dd>
+<p>draw a circle or an oval</p>
+</dd>
+<dt>drag right</dt><dd>
+<p>draw an arrow</p>
+</dd>
+<dt>alt and drag left</dt><dd>
+<p>draw an arrow too</p>
+</dd>
+<dt>click right</dt><dd>
+<p>remove the last thing drawn, and again for the one before</p>
+</dd></dl>
+<p>When the key is released the drawing stays and the mouse works normally again.
+Hold the key again to add to it.
+Tap the key quickly, for less than 0.3 seconds, to clear everything.
+The drawing also clears when the recording ends.</p>
+<p>While the key is held, clicks do not reach other programs and the rings of
+<b>rec clicks</b>
+are hidden.
+If another program has taken the pointer, such as an open menu, drawing begins when it lets go.</p>
+</dd></dl>
+<h2 id="instant-replay">Instant replay</h2>
+<dl>
+<dt id="rec-replay"><b>rec replay</b></dt><dd>
+<p>Keep the last 30 seconds of the monitor that the pointer is on in memory, or turn this off again.
+Nothing is written to disk until
+<b>rec save</b>.
+Normal recordings work at the same time.
+It is off after login.</p>
+</dd>
+<dt id="rec-save"><b>rec save</b></dt><dd>
+<p>Save what the replay holds to a file.
+The replay keeps running.</p>
+</dd></dl>
+<h2 id="files-and-sharing">Files and sharing</h2>
+<dl>
+<dt id="rec-menu-file"><b>rec menu </b><i>file</i></dt><dd>
+<p>Show the menu of a saved recording for any older file.</p>
+</dd></dl>
+<p>The notification of a saved recording has these choices.
+How to open them depends on the notification program.
+In
+<b>dunst</b>(1)
+it is a middle click, and it needs a working
+<b>dmenu</b>
+setting.</p>
+<dl>
+<dt id="play"><b>play</b></dt><dd>
+<p>Open the file in
+<b>mpv</b>(1).</p>
+</dd>
+<dt id="copy-file"><b>copy file</b></dt><dd>
+<p>Put the file on the clipboard, to paste it into a chat or a file manager.</p>
+</dd>
+<dt id="trim"><b>trim</b></dt><dd>
+<p>Open the video in
+<b>mpv</b>(1).
+Go to the first moment to keep and press
+<b>i</b>,
+go to the last one and press
+<b>o</b>,
+then press enter to save or
+<b>q</b>
+to cancel.</p>
+</dd>
+<dt id="fit-in-10-mb"><b>fit in 10 MB</b></dt><dd>
+<p>Make a smaller mp4 copy for programs with a size limit.
+Long recordings are made smaller in height too, down to 480 lines.
+If it still cannot fit in a watchable quality, a message says to trim it first.</p>
+</dd>
+<dt id="gif"><b>gif</b></dt><dd>
+<p>Make a gif with 12 frames per second, up to 640 pixels wide.
+The recording can be at most one minute long.</p>
+</dd>
+<dt id="open-folder"><b>open folder</b></dt><dd>
+<p>Open the folder in a terminal file manager.</p>
+</dd>
+<dt id="trash"><b>trash</b></dt><dd>
+<p>Move the file to the trash.</p>
+</dd></dl>
+<p>Trim, fit in 10 MB and gif write a new file next to the original with
+<b>_trim</b>, <b>_small</b>
+or the ending
+<b>.gif</b>
+in its name.
+The original is never changed.
+When the new file is ready, it gets the same menu.</p>
+<h2 id="options">Options</h2>
+<dl>
+<dt id="t-time"><b>-t</b><i> time</i></dt><dd>
+<p>Stop and save by itself after this time.
+The time is a whole number of seconds, or one that ends in
+<b>s</b>, <b>m</b> or <b>h</b>,
+such as
+<b>90</b>, <b>90s</b>, <b>10m</b> or <b>1h</b>.
+Paused time does not count.
+The option comes before the target.</p>
+</dd>
+<dt id="v"><b>-v</b></dt><dd>
+<p>Print the version.</p>
+</dd></dl>
+<h2 id="behavior">Behavior</h2>
+<h3 id="starting">Starting</h3>
+<p>A notification says how to stop, and recording waits about 1.3 seconds until it is gone, so it is not in the video.
+It also says when the microphone is on, when the sound comes from one app, when a time limit is set and when the disk is nearly full.</p>
+<h3 id="file-names">File names</h3>
+<p>Recordings are named
+<i>rec_YEAR-MONTH-DAY_TIME.mp4</i>,
+and replays
+<i>replay_YEAR-MONTH-DAY_TIME.mp4</i>.
+If the name is taken, a number is added.
+Nothing is ever overwritten.</p>
+<h3 id="low-disk-space">Low disk space</h3>
+<p>Free space is checked every two seconds.
+Below 2000 MB a warning appears once.
+Below 500 MB the recording stops and is saved, and a new one does not start.
+The replay does not check.</p>
+<h3 id="screen-sleep">Screen sleep</h3>
+<p>The screen does not turn off or lock by itself while a picture is recorded.
+Pausing gives the normal timer back, and so does stopping.</p>
+<h3 id="resizing">Resizing</h3>
+<p>If a recorded window is resized, the video keeps its size and the picture is scaled to fit.</p>
+<h2 id="exit-status">Exit status</h2>
+<dl>
+<dt id="0"><b>0</b></dt><dd>
+<p>The command worked, or the selection was cancelled.</p>
+</dd>
+<dt id="1"><b>1</b></dt><dd>
+<p>It failed, or there was nothing to act on, such as
+<b>rec stop</b>
+without a recording.</p>
+</dd>
+<dt id="2"><b>2</b></dt><dd>
+<p>The command line was wrong.</p>
+</dd></dl>
+<p>A target command runs until the recording is saved and its menu is closed.
+If something is chosen in the menu, the exit status is that of the chosen action.</p>
+<h2 id="environment">Environment</h2>
+<dl>
+<dt id="display"><b>DISPLAY</b></dt><dd>
+<p>The X server to record.</p>
+</dd>
+<dt id="home"><b>HOME</b></dt><dd>
+<p>Replaces
+<b>~</b>
+in the output folder.</p>
+</dd>
+<dt id="xdg-runtime-dir"><b>XDG_RUNTIME_DIR</b></dt><dd>
+<p>Where the state files are kept.
+It must be set, which a normal login does.</p>
+</dd></dl>
+<h2 id="files">Files</h2>
+<p>Files in
+<b>$XDG_RUNTIME_DIR</b>
+disappear at logout.</p>
+<dl>
+<dt id="videos"><i>~/videos</i></dt><dd>
+<p>Finished recordings.</p>
+</dd>
+<dt id="local-lib-rec"><i>~/.local/lib/rec</i></dt><dd>
+<p>The recorder and helper programs.
+The folder is different if
+<b>PREFIX</b>
+was changed.</p>
+</dd>
+<dt id="usr-local-bin-gsr-kms-server"><i>/usr/local/bin/gsr-kms-server</i></dt><dd>
+<p>The helper that is allowed to read the screen.
+Regions, areas, full monitors and the replay need it.
+Windows and sound do not.</p>
+</dd>
+<dt id="xdg-runtime-dir-rec-state"><i>$XDG_RUNTIME_DIR/rec.state</i></dt><dd>
+<p>What is going on, as one line, for status bars.
+It is
+<b>running </b><i>pid start</i>
+with the start in seconds since 1970, or
+<b>paused </b><i>pid seconds</i>
+with the time recorded so far.
+The file does not exist when nothing is recording.</p>
+</dd>
+<dt id="xdg-runtime-dir-rec-last"><i>$XDG_RUNTIME_DIR/rec.last</i></dt><dd>
+<p>The last target.</p>
+</dd>
+<dt id="xdg-runtime-dir-rec-mic"><i>$XDG_RUNTIME_DIR/rec.mic</i></dt><dd>
+<p>Exists while the microphone is on.</p>
+</dd>
+<dt id="xdg-runtime-dir-rec-app"><i>$XDG_RUNTIME_DIR/rec.app</i></dt><dd>
+<p>The name of the chosen app.</p>
+</dd>
+<dt id="xdg-runtime-dir-rec-log"><i>$XDG_RUNTIME_DIR/rec.log</i></dt><dd>
+<p>Messages of the recorder from the last recording.
+Look here first when something fails.</p>
+</dd>
+<dt id="xdg-runtime-dir-rec-replay"><i>$XDG_RUNTIME_DIR/rec.replay.*</i></dt><dd>
+<p>The same files for the replay.</p>
+</dd>
+<dt id="xdg-runtime-dir-rec-lock"><i>$XDG_RUNTIME_DIR/rec*.lock</i></dt><dd>
+<p>Locks that hold the process id of the running command.</p>
+</dd></dl>
+<h2 id="examples">Examples</h2>
+<p>Record a window or region for ten minutes at most:</p>
+<pre><code>rec -t 10m select
+</code></pre>
+<p>Bind the most used commands in
+<b>sxhkd</b>(1):</p>
+<pre><code>super + shift + r
+    rec select
+
+super + ctrl + s
+    rec stop
+
+super + ctrl + d
+    rec draw
+</code></pre>
+<p>Print the recording time for a status bar:</p>
+<pre><code>#!/bin/sh
+read -r mode pid value 2&gt;/dev/null &lt; "$XDG_RUNTIME_DIR/rec.state" || exit
+[ "$mode" = running ] &amp;&amp; value=$(($(date +%s) - value))
+printf 'REC %d:%02d\n' $((value / 60)) $((value % 60))
+</code></pre>
+<p>Trim an older recording:</p>
+<pre><code>rec menu ~/videos/rec_2026-12-28_101200.mp4
+</code></pre>
+<h2 id="limits">Limits</h2>
+<p><b>rec</b>
+works on X11 only, not on Wayland.</p>
+<p>The part of a menu or dialog that hangs outside a recorded window is cut off.
+Use
+<b>rec area</b>
+or
+<b>rec select</b>
+to include it.</p>
+<p>Very small targets are padded to the smallest size the video encoder accepts.</p>
+<p>Drawings stay in place on the screen when a recorded window moves.</p>
+<p>SoX also installs a command called
+<b>rec</b>.
+If both are installed, the first one in
+<b>PATH</b>
+runs.</p>
+<h2 id="see-also">See also</h2>
+<p><a href="rec-config.5.html"><b>rec-config</b>(5)</a>,
+<b>sxhkd</b>(1),
+<b>dunst</b>(1),
+<b>dmenu</b>(1),
+<b>mpv</b>(1)</p>
+<p>The full documentation is at
+<a href="https://rec.saeed.cool">https://rec.saeed.cool</a>.</p>
+<h2 id="authors">Authors</h2>
+<p>Saeed Hany.
+The recording itself is done by a fork of gpu-screen-recorder by dec05eba.
+Licensed under the GNU GPL version 3.</p>
+<div class="manbar foot"><span>rec 0.1</span><span>December 2026</span><span>REC(1)</span></div>
+<footer class="turn"><a class="previous" href="problems.html"><span>Previous</span>Problems</a><a class="next" href="rec-config.5.html"><span>Next</span>rec-config(5)</a></footer>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#name">Name</a></li><li><a href="#synopsis">Synopsis</a></li><li><a href="#description">Description</a></li><li><a href="#targets">Targets</a></li><li><a href="#control">Control</a></li><li><a href="#sound">Sound</a></li><li><a href="#on-screen">On screen</a></li><li><a href="#instant-replay">Instant replay</a></li><li><a href="#files-and-sharing">Files and sharing</a></li><li><a href="#options">Options</a></li><li><a href="#behavior">Behavior</a></li><li><a href="#exit-status">Exit status</a></li><li><a href="#environment">Environment</a></li><li><a href="#files">Files</a></li><li><a href="#examples">Examples</a></li><li><a href="#limits">Limits</a></li><li><a href="#see-also">See also</a></li><li><a href="#authors">Authors</a></li></ul></aside>
+</div>
+<div class="shade"></div>
+</body>
+</html>

@@ -1,6 +1,7 @@
 VERSION = 0.1
 PREFIX = $(HOME)/.local
 LIBDIR = $(PREFIX)/lib/rec
+MANDIR = $(PREFIX)/share/man
 HELPERDIR = /usr/local/bin
 
 CC = cc

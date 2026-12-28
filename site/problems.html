@@ -1,0 +1,48 @@
+<h1>Problems</h1>
+<p class="lead">When a recording fails, the notification says why. The full messages of the last recording are in <code>$XDG_RUNTIME_DIR/rec.log</code>:</p>
+<pre><code>cat "$XDG_RUNTIME_DIR/rec.log"</code></pre>
+
+<h2>Installing</h2>
+<h3>The build says something is missing</h3>
+<p>Run the command it prints. On a system it does not know, install the development packages for the names in the list, then run <code>make deps</code> to check again.</p>
+<h3>The build says a setting is undeclared</h3>
+<p>Your <code>config.h</code> is older than the program. Copy the line with that name from <code>config.def.h</code>.</p>
+<h3>The command rec is not found</h3>
+<p>Add <code>~/.local/bin</code> to your <code>PATH</code>, as shown in <a href="install.html#build-and-install">install</a>. If keys do not work but the terminal does, the program that binds the keys was started with an older <code>PATH</code>. Log out and in again.</p>
+<h3>Another program starts instead</h3>
+<p>SoX also installs a command called <code>rec</code>. Run <code>command -v rec</code> to see which one is used. The first in your <code>PATH</code> wins.</p>
+
+<h2>Recording</h2>
+<h3>Windows record, but regions and monitors fail</h3>
+<p>The helper is missing. Run <code>make helper</code>. If it was installed before, run it again, because some backup and copy tools drop the permission.</p>
+<h3>It says no video encoder is supported</h3>
+<p>Your graphics driver has no video encoding. On AMD and Intel, install the VAAPI driver of your system. On Fedora the standard drivers leave out H.264, and the ones from RPM Fusion include it. To encode on the processor instead, put this in <code>config.h</code>:</p>
+<pre><code>static const char *extraargs[] = { "-fallback-cpu-encoding", "yes", NULL };</code></pre>
+<h3>It says XDG_RUNTIME_DIR is not set</h3>
+<p>A normal login sets it. Check that your system uses systemd logind or elogind, and that you are not running rec through sudo.</p>
+<h3>It says nothing is recording</h3>
+<p>The recording ended before, or never started. The log says why.</p>
+<h3>It does not work on Wayland</h3>
+<p>rec needs an X11 session.</p>
+
+<h2>On screen</h2>
+<h3>Zoom or drawing does nothing</h3>
+<p>Both work only while a key is held, so they must be started from a shortcut and not from a terminal. Zoom also needs a running recording or replay.</p>
+<h3>Drawings and keys are missing from the video</h3>
+<p>In a recorded window they are recorded as popups. Set <code>popups</code> to 1.</p>
+<h3>The menu of a saved recording does not open</h3>
+<p>Your notification program may not support actions, or has no menu program. For dunst, see <a href="install.html#set-up-the-menu-of-saved-files">install</a>. You can check with <code>rec menu FILE</code>.</p>
+
+<h3>Trimming says encoder not found</h3>
+<p>Your ffmpeg was built without H.264. On Fedora, install <code>ffmpeg</code> from RPM Fusion in place of <code>ffmpeg-free</code>.</p>
+
+<h2>Sound</h2>
+<h3>The video has no sound</h3>
+<p>Run <code>rec app</code> and choose <code>all sound</code>. An app chosen earlier is still used until you log out, even if it is not playing.</p>
+<h3>The app I want is not in the list</h3>
+<p>Only programs that are playing are listed. Start the sound first, or type the name. The list needs PipeWire.</p>
+<h3>My voice is too quiet, or loud sound is distorted</h3>
+<p>Change the two numbers in <a href="rec-config.5.html#audio"><code>audio</code></a>. They are the volume in percent, first for what you hear and then for the microphone.</p>
+
+<h2>Report a problem</h2>
+<p>Open an issue on <a href="https://github.com/saeeedhany/rec/issues">GitHub</a> with the command you ran, the log, and your graphics card. Read the log first, because it can contain window titles, device names and your user name.</p>

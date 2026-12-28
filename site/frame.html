@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" class="docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>{{title}}</title>
+<meta name="description" content="{{about}}">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try { if (localStorage.side === "closed") document.documentElement.classList.add("closed") } catch (e) {}</script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+{{bar}}
+<div class="shell">
+<nav id="side" class="side" aria-label="Documentation"><div class="side-in">
+{{nav}}
+</div></nav>
+<main id="text" class="{{kind}}">
+{{body}}
+<footer class="turn">{{turn}}</footer>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul>{{toc}}</ul></aside>
+</div>
+<div class="shade"></div>
+</body>
+</html>
