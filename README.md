@@ -1,6 +1,18 @@
 # rec
 
-A small screen recorder for X11. `rec` picks the target, and its own copy of [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/) by dec05eba does the recording. That copy lives in `recorder/` and is licensed under GPL 3.
+A small screen recorder for Linux on X11. Press a key, drag a region or click a window, and it records. Press another key and it is saved.
+
+![A region is selected, recorded, and played back](docs/demo.webp)
+
+1. Record a region, a window, the part of the screen a window covers, a monitor, or only sound.
+2. A recorded window can move or be covered, and the video still shows only the window.
+3. Show pressed keys and mouse clicks for tutorials and bug reports.
+4. Switch the microphone on and off in the middle of a recording.
+5. Keep the last 30 seconds in memory and save them after something happened.
+6. Play, trim, shrink or turn a recording into a gif from its notification.
+7. Everything is set in one `config.h`.
+
+It runs on X11 only, not Wayland. It is used and tested on an AMD laptop. NVIDIA and Intel are not tested yet.
 
 ## Commands
 
@@ -27,6 +39,12 @@ Running `select`, `area`, `full` or `last` while recording stops and saves. Esca
 `make install` builds everything and puts it in `~/.local`. Change `PREFIX` in `config.mk` to put it elsewhere. The first build takes several minutes because it includes FFmpeg.
 
 `make helper` asks for your password. It installs `gsr-kms-server` in `/usr/local/bin` with the permission to read the screen, which recording a region or the full screen needs. Run it again when `recorder/kms` changes. Windows can be recorded without it.
+
+On Arch, this installs what the build needs:
+
+    sudo pacman -S --needed base-devel git python nasm libx11 libxss libxi libxrandr libxcomposite libxfixes libxdamage libxcb libva libdrm libpulse libpipewire libglvnd libcap pango cairo libxkbcommon vulkan-headers vulkan-icd-loader libnotify
+
+SoX also installs a command called `rec`. If you have both, the first one in your `PATH` runs.
 
 Building needs a C compiler, make, git, python, nasm and the development files of X11, Xss, XCB, libva, libdrm, libpulse, PipeWire, XInput, Pango, Cairo, xkbcommon, libcap and Vulkan. Running also needs notify-send.
 
@@ -147,3 +165,9 @@ Very small targets are padded to the smallest size the encoder accepts.
     make test
 
 The tests need Xvfb, xdotool, xterm and xwininfo.
+
+## Credits and license
+
+The recording itself is done by a fork of [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/) by dec05eba, in `recorder/`. rec would not exist without it.
+
+Everything here is licensed under GPL 3. See `LICENSE`, and `recorder/external_licenses` for the libraries it includes.
