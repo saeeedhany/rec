@@ -544,7 +544,26 @@ static int audio_track_alloc_devices(gsr_audio_track *self, size_t num_devices) 
     return GSR_ERROR_OK;
 }
 
-int gsr_audio_track_init_device_inputs(gsr_audio_track *self, const gsr_merged_audio_inputs *merged_audio_inputs, AVCodecContext *audio_codec_context, int num_channels, double num_audio_frames_shift, AVFilterContext **src_filter_ctx, bool use_amix, bool microphone_enabled) {
+#ifdef GSR_APP_AUDIO
+static bool audio_device_open_application(gsr_audio_device_capture *device, const AVCodecContext *codec_context, gsr_pipewire_audio *pipewire_audio) {
+    char random_str[8];
+    if(!generate_random_characters_standard_alphabet(random_str, sizeof(random_str)))
+        return false;
+
+    char stream_name[64];
+    snprintf(stream_name, sizeof(stream_name), "gsr-app-%.*s", (int)sizeof(random_str), random_str);
+    if(sound_device_get_by_name(&device->sound_device, stream_name, "", "gpu-screen-recorder", device->num_channels, codec_context->frame_size, audio_codec_context_get_audio_format(codec_context)) != 0)
+        return false;
+
+    const char *app_name = device->audio_input.name;
+    return device->audio_input.inverted
+        ? gsr_pipewire_audio_add_link_from_apps_to_stream_inverted(pipewire_audio, &app_name, 1, stream_name)
+        : gsr_pipewire_audio_add_link_from_apps_to_stream(pipewire_audio, &app_name, 1, stream_name);
+}
+#endif
+
+int gsr_audio_track_init_device_inputs(gsr_audio_track *self, const gsr_merged_audio_inputs *merged_audio_inputs, AVCodecContext *audio_codec_context, int num_channels, double num_audio_frames_shift, AVFilterContext **src_filter_ctx, bool use_amix, bool microphone_enabled, void *pipewire_audio) {
+    (void)pipewire_audio;
     const int alloc_result = audio_track_alloc_devices(self, merged_audio_inputs->num_items);
     if(alloc_result != GSR_ERROR_OK)
         return alloc_result;
@@ -558,6 +577,14 @@ int gsr_audio_track_init_device_inputs(gsr_audio_track *self, const gsr_merged_a
         device->num_channels = num_channels;
         device->gain = audio_input->volume / 100.0f;
 
+#ifdef GSR_APP_AUDIO
+        if(audio_input->type == GSR_AUDIO_INPUT_TYPE_APPLICATION) {
+            if(!audio_device_open_application(device, audio_codec_context, pipewire_audio)) {
+                gsr_log(GSR_LOG_LEVEL_ERROR, "failed to record audio from application \"%s\"", audio_input->name);
+                return GSR_ERROR_GENERIC;
+            }
+        } else
+#endif
         if(audio_input->name[0] == '\0' || (audio_input->microphone && !microphone_enabled)) {
             device->sound_device.handle = NULL;
             device->sound_device.frames = 0;

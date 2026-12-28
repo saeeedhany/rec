@@ -349,7 +349,7 @@ static int recorder_setup_audio_track(gsr_recorder *self, const gsr_merged_audio
     const double num_audio_frames_shift = audio_startup_time_seconds / timeout_sec;
     audio_track->pts = -audio_track->codec_context->frame_size * num_audio_frames_shift;
 
-    if(gsr_audio_inputs_has_app_audio(merged_audio_inputs)) {
+    if(gsr_audio_inputs_has_app_audio(merged_audio_inputs) && !gsr_audio_inputs_captures_apps_separately(merged_audio_inputs)) {
         assert(!use_amix);
 #ifdef GSR_APP_AUDIO
         return gsr_audio_track_init_application_input(audio_track, merged_audio_inputs, audio_track->codec_context, num_channels, num_audio_frames_shift, self->pipewire_audio);
@@ -358,7 +358,11 @@ static int recorder_setup_audio_track(gsr_recorder *self, const gsr_merged_audio
 #endif
     }
 
-    return gsr_audio_track_init_device_inputs(audio_track, merged_audio_inputs, audio_track->codec_context, num_channels, num_audio_frames_shift, src_filter_ctx, use_amix, self->settings.microphone);
+    void *pipewire_audio = NULL;
+#ifdef GSR_APP_AUDIO
+    pipewire_audio = self->pipewire_audio;
+#endif
+    return gsr_audio_track_init_device_inputs(audio_track, merged_audio_inputs, audio_track->codec_context, num_channels, num_audio_frames_shift, src_filter_ctx, use_amix, self->settings.microphone, pipewire_audio);
 }
 
 static int recorder_setup_audio(gsr_recorder *self) {

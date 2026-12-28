@@ -265,12 +265,15 @@ int gsr_audio_input_tracks_parse(gsr_audio_input_tracks *self, const char **audi
             return validate_result;
         }
 
-        if(gsr_audio_inputs_has_app_audio(&merged_audio_inputs)) {
+        if(gsr_audio_inputs_captures_apps_separately(&merged_audio_inputs)) {
+            int num_inverted = 0;
             for(size_t j = 0; j < merged_audio_inputs.num_items; ++j) {
-                if(!merged_audio_inputs.items[j].microphone && merged_audio_inputs.items[j].volume == 100)
-                    continue;
+                if(merged_audio_inputs.items[j].inverted)
+                    ++num_inverted;
+            }
 
-                gsr_log(GSR_LOG_LEVEL_ERROR, "mic: and volume: can't be used in an audio track with application audio, use a separate -a option");
+            if(num_inverted > 1) {
+                gsr_log(GSR_LOG_LEVEL_ERROR, "only one app-inverse: can be used in an audio track with mic: or volume:");
                 gsr_merged_audio_inputs_deinit(&merged_audio_inputs);
                 gsr_audio_input_tracks_deinit(self);
                 return GSR_ERROR_UNSUPPORTED;
@@ -298,8 +301,22 @@ bool gsr_audio_inputs_has_app_audio(const gsr_merged_audio_inputs *self) {
     return false;
 }
 
+bool gsr_audio_inputs_captures_apps_separately(const gsr_merged_audio_inputs *self) {
+    if(!gsr_audio_inputs_has_app_audio(self))
+        return false;
+
+    for(size_t i = 0; i < self->num_items; ++i) {
+        if(self->items[i].microphone || self->items[i].volume != 100)
+            return true;
+    }
+    return false;
+}
+
 /* Should use amix if more than 1 audio device and 0 application audio, merged */
 bool gsr_audio_inputs_should_use_amix(const gsr_merged_audio_inputs *self) {
+    if(gsr_audio_inputs_captures_apps_separately(self))
+        return self->num_items > 1;
+
     int num_audio_devices = 0;
     int num_app_audio = 0;
 

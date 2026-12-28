@@ -17,6 +17,7 @@ if [ -z "$UNBLOCKED" ]; then
 signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1, signal.SIGUSR2, signal.SIGRTMIN + 7, signal.SIGRTMIN + 8, signal.SIGRTMIN + 9, signal.SIGRTMIN + 10})
 os.execv(sys.argv[1], sys.argv[1:])' "$0" "$@"
 fi
+[ "$1" = --list-application-audio ] && { printf "Firefox\nMy Game\n"; exit; }
 for last; do :; done
 case "$*" in *" -r "*)
 	printf '%s\n' "$*" > "$T/rargs"
@@ -58,6 +59,11 @@ cat > "$tmp/bin/mpv" <<'FAKE'
 #!/bin/sh
 for last; do :; done
 printf '%s\n' "$last" > "$T/played"
+FAKE
+cat > "$tmp/bin/dmenu" <<'FAKE'
+#!/bin/sh
+cat > "$T/menu"
+cat "$T/choice"
 FAKE
 chmod +x "$tmp/bin/"* "$tmp/lib/"*
 
@@ -163,6 +169,19 @@ reset; rm -f "$T/mic"; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/de
 check "mic switches while recording" '[ "$(tr "\n" " " < "$T/mic")" = "off on off " ] && grep -q "microphone on in this recording" "$T/notes" && [ $code = 0 ]'
 reset; begin full; finish
 check "mic is off again" 'grep -q -- "-mic no -a" "$T/args" && ! grep -q microphone "$T/notes"'
+reset; echo "My Game" > "$T/choice"; "$bin" app 2>/dev/null; code=$?
+check "app lists all sound and the running apps" '[ $code = 0 ] && [ "$(tr "\n" "," < "$T/menu")" = "all sound,Firefox,My Game," ]'
+check "app says what was chosen" 'grep -q "sound from My Game" "$T/notes"'
+begin full; finish
+check "only the chosen app is recorded" 'grep -q -- "-a volume:100:app:My Game|volume:100:mic:default_input" "$T/args" && grep -q "sound only from My Game" "$T/notes"'
+reset; : > "$T/choice"; "$bin" app 2>/dev/null; code=$?
+check "closing the app menu keeps the choice" '[ $code = 0 ] && [ "$(cat "$T/run/rec.app")" = "My Game" ] && [ ! -s "$T/notes" ]'
+echo "a|b" > "$T/choice"; "$bin" app 2>/dev/null; code=$?
+check "an app name that cannot work is refused" '[ $code = 1 ] && [ "$(cat "$T/run/rec.app")" = "My Game" ]'
+reset; echo "all sound" > "$T/choice"; begin full; wait_for "test -e $T/run/rec.state"; "$bin" app 2>/dev/null; finish
+check "a change while recording counts for the next one" 'grep -q "sound from all apps from the next recording" "$T/notes"'
+reset; begin full; finish
+check "all sound is recorded again" 'grep -q -- "-a volume:100:default_output|" "$T/args" && ! grep -q "sound only" "$T/notes"'
 reset; "$bin" zoom 2>/dev/null; code=$?
 check "zoom when idle fails" '[ $code = 1 ]'
 begin full; wait_for "test -e $T/ready"; wait_for "test -e $T/run/rec.state"

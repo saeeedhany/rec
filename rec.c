@@ -42,6 +42,9 @@ typedef struct {
 #define ZOOMIN (SIGRTMIN + 9)
 #define ZOOMOUT (SIGRTMIN + 10)
 
+static const char alloutput[] = "default_output";
+static const char allsound[] = "all sound";
+
 typedef struct {
 	int x, y, w, h;
 } Rect;
@@ -78,7 +81,7 @@ static int lockfd = -1;
 static long limit;
 static int diskfull;
 static const char *limittext;
-static char lockpath[PATH_MAX], logpath[PATH_MAX], statepath[PATH_MAX], lastpath[PATH_MAX], micpath[PATH_MAX];
+static char lockpath[PATH_MAX], logpath[PATH_MAX], statepath[PATH_MAX], lastpath[PATH_MAX], micpath[PATH_MAX], apppath[PATH_MAX];
 
 static pid_t
 spawn(const char **argv)
@@ -547,6 +550,7 @@ setpaths(const char *name)
 	format(statepath, sizeof(statepath), "%s/%s.state", dir, name);
 	format(lastpath, sizeof(lastpath), "%s/rec.last", dir);
 	format(micpath, sizeof(micpath), "%s/rec.mic", dir);
+	format(apppath, sizeof(apppath), "%s/rec.app", dir);
 }
 
 static int
@@ -682,10 +686,25 @@ micon(void)
 }
 
 static int
+soundapp(char *name, size_t size)
+{
+	FILE *f = fopen(apppath, "r");
+
+	name[0] = '\0';
+	if (!f)
+		return 0;
+	if (!fgets(name, size, f))
+		name[0] = '\0';
+	fclose(f);
+	name[strcspn(name, "\n")] = '\0';
+	return name[0] != '\0';
+}
+
+static int
 announce(void)
 {
 	struct timespec now, end;
-	char ms[32], text[256], space[64] = "";
+	char ms[32], text[512], space[64] = "", app[128];
 	long mb = diskfree();
 	int sig, wait = startdelay + fadedelay;
 
@@ -694,7 +713,8 @@ announce(void)
 	if (mb < diskwarn)
 		format(space, sizeof(space), ", only %ld MB of disk left", mb);
 	format(ms, sizeof(ms), "%d", startdelay);
-	format(text, sizeof(text), "%s%s%s%s%s", starttext, micon() ? ", microphone on" : "",
+	format(text, sizeof(text), "%s%s%s%s%s%s%s", starttext, soundapp(app, sizeof(app)) ? ", sound only from " : "", app,
+		micon() ? ", microphone on" : "",
 		limit ? ", stops after " : "", limit ? limittext : "", space);
 	notifyfor(ms, "recording starts now", text);
 	clock_gettime(CLOCK_MONOTONIC, &end);
@@ -815,6 +835,10 @@ supervise(pid_t pid, int mic, int awake)
 static size_t
 command(const char **argv, const Target *t, int mic)
 {
+	static char sources[LEN(audio)][512];
+	char app[128];
+	const char *out;
+	int chosen = soundapp(app, sizeof(app));
 	size_t n = 0, i;
 
 	argv[n++] = recorder;
@@ -845,6 +869,10 @@ command(const char **argv, const Target *t, int mic)
 	for (i = 0; audio[i] && n < MAXARGS - 7; i++) {
 		argv[n++] = "-a";
 		argv[n++] = audio[i];
+		if (!chosen || !(out = strstr(audio[i], alloutput)))
+			continue;
+		format(sources[i], sizeof(sources[i]), "%.*sapp:%s%s", (int)(out - audio[i]), audio[i], app, out + strlen(alloutput));
+		argv[n - 1] = sources[i];
 	}
 	for (i = 0; !t->sound && extraargs[i] && n < MAXARGS - 5; i++)
 		argv[n++] = extraargs[i];
@@ -1200,6 +1228,68 @@ togglemic(void)
 	return 0;
 }
 
+static size_t
+filter(const char *const *argv, const char *in, char *out, size_t size)
+{
+	size_t len = 0;
+	ssize_t got;
+	pid_t pid;
+	int from[2], to[2];
+
+	if (pipe2(from, O_CLOEXEC) < 0 || pipe2(to, O_CLOEXEC) < 0)
+		die("cannot make a pipe: %s", strerror(errno));
+	if ((pid = fork()) < 0)
+		die("cannot fork: %s", strerror(errno));
+	if (!pid) {
+		dup2(to[0], STDIN_FILENO);
+		dup2(from[1], STDOUT_FILENO);
+		execvp(argv[0], (char **)argv);
+		_exit(127);
+	}
+	close(to[0]);
+	close(from[1]);
+	signal(SIGPIPE, SIG_IGN);
+	while (*in && (got = write(to[1], in, strlen(in))) > 0)
+		in += got;
+	close(to[1]);
+	while (len < size - 1 && (got = read(from[0], out + len, size - 1 - len)) > 0)
+		len += got;
+	out[len] = '\0';
+	close(from[0]);
+	while (waitpid(pid, NULL, 0) < 0 && errno == EINTR);
+	return len;
+}
+
+static int
+pickapp(void)
+{
+	const char *const list[] = { recorder, "--list-application-audio", NULL };
+	char names[4096], pick[128], text[256];
+	FILE *f;
+	size_t n;
+
+	n = snprintf(names, sizeof(names), "%s\n", allsound);
+	filter(list, "", names + n, sizeof(names) - n);
+	if (!filter(appmenu, names, pick, sizeof(pick)))
+		return 0;
+	pick[strcspn(pick, "\n")] = '\0';
+	if (!*pick)
+		return 0;
+	if (strchr(pick, '|'))
+		die("cannot record an app with | in its name");
+	if (!strcmp(pick, allsound)) {
+		unlink(apppath);
+	} else {
+		if (!(f = fopen(apppath, "w")))
+			die("cannot write %s: %s", apppath, strerror(errno));
+		fprintf(f, "%s\n", pick);
+		fclose(f);
+	}
+	format(text, sizeof(text), "sound from %s", strcmp(pick, allsound) ? pick : "all apps");
+	notify(text, access(statepath, F_OK) ? "" : "from the next recording");
+	return 0;
+}
+
 static int
 start(const Mode *m)
 {
@@ -1282,6 +1372,8 @@ main(int argc, char *argv[])
 			return tell(SIGUSR2);
 		if (!strcmp(argv[1], "mic"))
 			return togglemic();
+		if (!strcmp(argv[1], "app"))
+			return pickapp();
 		if (!strcmp(argv[1], "replay"))
 			return replay();
 		if (!strcmp(argv[1], "save"))
@@ -1297,7 +1389,7 @@ main(int argc, char *argv[])
 				return start(&modes[i]);
 	}
 	fputs("usage: rec [-t time] select|area|full|last|sound\n"
-		"       rec mic|pause|stop|replay|save|keys|clicks|zoom|-v\n"
+		"       rec mic|app|pause|stop|replay|save|keys|clicks|zoom|-v\n"
 		"       rec menu file\n", stderr);
 	return 2;
 }

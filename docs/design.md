@@ -53,6 +53,12 @@ Editing, GIF export, streaming, webcam, Wayland, and a graphical interface.
 
 A popup belongs to the recorded window when it is a dialog marked as transient for it, or an unmanaged window opened by the same program connection. The recorder draws its live contents over the window at the matching position and scale, with the mouse on top.
 
+## Sound from one app
+
+`rec app` asks the recorder for the running apps, shows them in `appmenu`, and keeps the choice in `$XDG_RUNTIME_DIR/rec.app` until logout. When a recording starts, `default_output` in `audio` becomes `app:NAME`.
+
+The original recorder linked apps and devices into one shared stream, so it could not change the volume of one of them or switch the microphone in the same track. A track with `mic:` or `volume:` now gives each app its own stream, and mixes it like a device.
+
 ## Pressed keys
 
 `keys.c` is a separate program, so `rec` itself does not need Pango. It reads raw key events with XInput 2.0. That version matters: from 2.1 on, raw events are also delivered while another program holds the keyboard, which would show a password typed into a screen locker. The text is drawn with Pango for joined and right to left scripts.

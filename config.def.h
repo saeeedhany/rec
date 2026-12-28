@@ -14,6 +14,7 @@ static const int diskwarn      = 2000;
 static const int diskstop      = 500;
 
 static const char *audio[]     = { "volume:100:default_output|volume:100:mic:default_input", NULL };
+static const char *appmenu[]   = { "dmenu", "-l", "8", "-p", "sound from", NULL };
 static const char *extraargs[] = { NULL };
 static const char *notifycmd[] = { "notify-send", "-a", "rec", "-u", "low", NULL };
 
