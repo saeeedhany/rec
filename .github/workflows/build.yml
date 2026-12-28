@@ -1,0 +1,44 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "site/**", "man/**", "**.md"]
+  pull_request:
+    paths-ignore: ["docs/**", "site/**", "man/**", "**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.system }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.system }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["archlinux:latest", "debian:13", "ubuntu:24.04", "fedora:latest"]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: sh .github/packages.sh
+      - uses: actions/cache@v6
+        with:
+          path: recorder/subprojects/packagecache
+          key: sources-${{ hashFiles('recorder/subprojects/*.wrap') }}
+      - name: Build
+        run: make
+      - name: Test
+        run: make test
+      - name: Install
+        run: |
+          make install DESTDIR=/tmp/out PREFIX=/usr
+          /tmp/out/usr/bin/rec -v
+          ! ldd /tmp/out/usr/bin/rec /tmp/out/usr/lib/rec/gpu-screen-recorder /tmp/out/usr/lib/rec/rec-keys | grep "not found"
