@@ -2,7 +2,7 @@
 
 A small screen recorder for Linux on X11. Press a key, drag a region or click a window, and it records. Press another key and it is saved.
 
-![A region is selected, recorded, and played back](docs/demo.webp)
+![A snake game is selected with a red frame, recorded, and played back next to the original](docs/demo.webp)
 
 1. Record a region, a window, the part of the screen a window covers, a monitor, or only sound.
 2. A recorded window can move or be covered, and the video still shows only the window.
