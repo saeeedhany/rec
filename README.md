@@ -4,6 +4,16 @@ A small screen recorder for Linux on X11. Press a key, drag a region or click a 
 
 ![A snake game is selected with a red frame, recorded, and played back next to the original](docs/demo.webp)
 
+## Shortcuts
+
+![A keyboard with every shortcut marked. Super, shift and r starts. Super, ctrl and s stops. The rest are super and ctrl with one key.](docs/shortcuts.svg)
+
+These are the shortcuts used here. `rec` does not set them itself, so copy them from [Shortcuts for sxhkd](#shortcuts-for-sxhkd) and change any you like.
+
+See how these work: [draw](#drawing), [zoom](#zoom), [keys and clicks](#pressed-keys-and-mouse-clicks), [sound from one app](#sound-from-one-app), [trim](#trim-and-share).
+
+## What it does
+
 1. Record a region, a window, the part of the screen a window covers, a monitor, or only sound.
 2. A recorded window can move or be covered, and the video still shows only the window.
 3. Show pressed keys and mouse clicks for tutorials and bug reports.
@@ -49,6 +59,10 @@ Running `select`, `area`, `full` or `last` while recording stops and saves. Esca
 On Arch, this installs what the build needs:
 
     sudo pacman -S --needed base-devel git python nasm libx11 libxss libxi libxrandr libxcomposite libxfixes libxdamage libxcb libva libdrm libpulse libpipewire libglvnd libcap pango cairo libxkbcommon vulkan-headers vulkan-icd-loader libnotify
+
+The buttons on a saved recording and the `rec app` list use these, and each one can be changed in `config.h`:
+
+    sudo pacman -S --needed dmenu mpv ffmpeg xclip nnn
 
 SoX also installs a command called `rec`. If you have both, the first one in your `PATH` runs.
 
@@ -115,39 +129,9 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + s
         rec stop
 
-## Sound from one app
-
-`rec app` lists the apps that are playing sound. Pick one, and the next recordings contain only its sound, plus your microphone if that is on. Pick `all sound` to go back. The choice is forgotten when you log out, and the start message shows it while it is set.
-
-An app is remembered by name, so it can be closed and opened again, even in the middle of a recording. You can also type the name of an app that is not playing yet. If it never plays, the recording has no sound from it.
-
-The choice replaces `default_output` in `audio`. It works in every mode. Instant replay uses the choice from when it was turned on. It needs PipeWire. The list is shown with dmenu, and `appmenu` in `config.h` changes that to any program that reads lines and prints the chosen one.
-
-## Pressed keys
-
-`rec keys` shows the keys you press at the bottom of what is being recorded, and running it again hides them. It works in every mode, including a single window when `popups` is 1. It is off after you log in.
-
-Everything you type is visible while it is on, passwords included. Keys pressed while a program has locked the keyboard, such as a screen locker, are not shown.
-
-Change the font, colors, position and time with the `key` settings in `config.h`.
-
-## Mouse clicks
-
-`rec clicks` draws a ring around the pointer when you click, and running it again turns it off. The ring is thick while the button is down and follows a drag. Left, middle and right clicks have their own colors, set in `clickcolors`. Change the size, line width and time with `clicksize`, `clickwidth` and `clicktime`.
-
-It works in every mode, including a single window when `popups` is 1, and together with `rec keys`. It is off after you log in.
-
-## Zoom
-
-`rec zoom` zooms the recording in on the pointer while the key that started it is held, and back out when you let go. Only the video zooms, your screen does not change. Run it from a shortcut, because without a held key it ends at once.
-
-The picture stays still for small movements and follows larger ones. Clicks zoom with the picture. The keys from `rec keys` keep their place and size in the video, and while you record a region or the full screen they leave your own screen until the zoom ends.
-
-Set how close it gets with `zoomlevel`, from 1 to 10, and how long the movement takes in milliseconds with `zoomtime`, from 50 to 5000. Text gets softer at higher levels, because the video cannot show more detail than the screen has.
-
-It works in every mode with a picture and in instant replay.
-
 ## Drawing
+
+![A line of code is circled, an arrow points at it, a wavy line is drawn and undone, then everything is cleared](docs/draw.webp)
 
 Hold the key that runs `rec draw` and use the mouse:
 
@@ -163,11 +147,45 @@ Drawings zoom with the picture, and click rings are hidden while you draw. It al
 
 In a recorded window, drawings need `popups` set to 1. They stay where they are on the screen if the window moves.
 
-## Low disk space
+## Zoom
 
-You get a warning when less than `diskwarn` MB is free. At `diskstop` MB the recording stops and is saved, and a new one does not start. Set both to 0 to turn this off. Instant replay does not check.
+![The recording zooms in on the code and follows the pointer, then zooms out](docs/zoom.webp)
+
+`rec zoom` zooms the recording in on the pointer while the key that started it is held, and back out when you let go. Only the video zooms, your screen does not change. Run it from a shortcut, because without a held key it ends at once.
+
+The picture stays still for small movements and follows larger ones. Clicks zoom with the picture. The keys from `rec keys` keep their place and size in the video, and while you record a region or the full screen they leave your own screen until the zoom ends.
+
+Set how close it gets with `zoomlevel`, from 1 to 10, and how long the movement takes in milliseconds with `zoomtime`, from 50 to 5000. Text gets softer at higher levels, because the video cannot show more detail than the screen has.
+
+It works in every mode with a picture and in instant replay.
+
+## Pressed keys and mouse clicks
+
+![Typed keys appear at the bottom and a ring follows a mouse drag](docs/keys.webp)
+
+`rec keys` shows the keys you press at the bottom of what is being recorded, and running it again hides them. It works in every mode, including a single window when `popups` is 1. It is off after you log in.
+
+Everything you type is visible while it is on, passwords included. Keys pressed while a program has locked the keyboard, such as a screen locker, are not shown.
+
+Change the font, colors, position and time with the `key` settings in `config.h`.
+
+`rec clicks` draws a ring around the pointer when you click, and running it again turns it off. The ring is thick while the button is down and follows a drag. Left, middle and right clicks have their own colors, set in `clickcolors`. Change the size, line width and time with `clicksize`, `clickwidth` and `clicktime`.
+
+It works in every mode, including a single window when `popups` is 1, and together with `rec keys`. It is off after you log in.
+
+## Sound from one app
+
+![An app is picked from a list, the microphone is turned on, and the start message shows both](docs/sound.webp)
+
+`rec app` lists the apps that are playing sound. Pick one, and the next recordings contain only its sound, plus your microphone if that is on. Pick `all sound` to go back. The choice is forgotten when you log out, and the start message shows it while it is set.
+
+An app is remembered by name, so it can be closed and opened again, even in the middle of a recording. You can also type the name of an app that is not playing yet. If it never plays, the recording has no sound from it.
+
+The choice replaces `default_output` in `audio`. It works in every mode. Instant replay uses the choice from when it was turned on. It needs PipeWire. The list is shown with dmenu, and `appmenu` in `config.h` changes that to any program that reads lines and prints the chosen one.
 
 ## Trim and share
+
+![Trim is picked from the menu of a saved recording, the start and end are marked, and a new file is saved](docs/trim.webp)
 
 These are in the menu of a saved recording. Each one makes a new file next to the original, never changes the original, and then offers the same menu for the new file.
 
@@ -178,6 +196,10 @@ Fit in 10 MB makes a smaller mp4 for chat apps. Change the size by editing `shar
 Gif is limited to one minute. `share gif 12 640` means 12 frames per second and up to 640 pixels wide.
 
 Run `rec menu FILE` to get the menu for any older recording.
+
+## Low disk space
+
+You get a warning when less than `diskwarn` MB is free. At `diskstop` MB the recording stops and is saved, and a new one does not start. Set both to 0 to turn this off. Instant replay does not check.
 
 ## Time limit
 
@@ -213,7 +235,9 @@ Very small targets are padded to the smallest size the encoder accepts.
 
     make test
 
-The tests need Xvfb, xdotool, xterm and xwininfo.
+The tests need more programs. On Arch:
+
+    sudo pacman -S --needed xorg-server-xvfb xdotool xterm xorg-xwininfo xorg-xprop xorg-xset ffmpeg python
 
 ## Credits and license
 
