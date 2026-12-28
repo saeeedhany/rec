@@ -39,7 +39,9 @@ Settings are in `config.h`. Edit it and run `make install` again.
 
 The same pages, with a guide, clips and help for problems, are at [rec.saeed.cool](https://rec.saeed.cool).
 
-It is used and tested on an AMD laptop. NVIDIA and Intel are not tested yet.
+It is used on an AMD laptop. It is also tested on an NVIDIA RTX 4050, so far only without a real monitor on that card. Intel is not tested yet.
+
+On NVIDIA, a full screen or region recording cannot run while the replay is on. Recording a window can.
 
 ## Credits and license
 

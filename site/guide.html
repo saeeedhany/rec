@@ -86,6 +86,7 @@ rec -t 1h sound</code></pre>
 <h2>Instant replay</h2>
 <p><code>rec replay</code> keeps the last 30 seconds of the monitor under the pointer in memory. When something happened that you want to keep, <code>rec save</code> writes it to a file. The replay keeps running, so you can save as often as you like. Run <code>rec replay</code> again to turn it off.</p>
 <p>Nothing is written to disk until you save. Normal recordings work at the same time. It is off after you log in.</p>
+<p>NVIDIA cards allow only one screen capture at a time. There, turn the replay off before you record a region or the full screen. Recording a window works next to the replay.</p>
 <p>The replay records all the time, so it uses some battery. On the test laptop it took about 10 percent of one processor core and 112 MB of memory with a mostly still screen. It does not keep the screen awake and does not check the disk space.</p>
 <p>Change the length with <a href="rec-config.5.html#replaytime"><code>replaytime</code></a>.</p>
 

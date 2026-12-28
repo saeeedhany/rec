@@ -81,6 +81,8 @@ The recorder moves and scales everything it draws in one place, `gsr_color_conve
 
 The key display must not zoom. In a recorded window it is a separate popup, so it is drawn without zoom. In a region or full screen it is already part of the screen picture. While zoomed, the recorder owns the X selection `_REC_ZOOM`, and `rec-keys` then moves its window down by one screen height. The recorder finds that window through the selection `_REC_KEYS` and draws it at its normal place. The X server drops a selection when its owner ends, so a crash brings the key display back.
 
+NvFBC needs a GLX context, where the window of the key display cannot be bound as an EGL image. The recorder copies its pixels for each frame there instead, which is cheap because the window is small.
+
 ## Drawing
 
 `rec draw` holds `rec.draw.lock` and becomes `rec-keys draw`. That program stays as long as there is a drawing. Running `rec draw` again only sends it SIGUSR1, and it ignores the signal unless a key is really held, so late key repeats cannot clear anything.
@@ -112,6 +114,8 @@ It checks twice a second whether the recording it saw has ended, and then ends t
 `rec replay` runs a second recorder with a memory buffer, separate from normal recordings, with its own `rec.replay.lock`, `rec.replay.state` and `rec.replay.log`. `rec save` sends SIGUSR2 to it, which asks the recorder to save. The recorder prints the path of each saved file, and `rec` renames it with `replayformat` and offers the usual actions in a separate process, so another save can happen meanwhile.
 
 Measured at 1920x1080 and 60 frames per second with a mostly still screen: about 10 percent of one core and 112 MB of memory.
+
+On NVIDIA the X server picture is read with NvFBC. In tests on an RTX 4050 with driver 620.85.02 the driver refused a second NvFBC client while one was running, so the replay and a full screen or region recording exclude each other there. Windows are read with XComposite and are not affected. The recorder explains this in its last error line, which `rec` shows.
 
 ## Screen sleep
 

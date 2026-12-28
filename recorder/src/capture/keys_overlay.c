@@ -2,6 +2,8 @@
 #include "../../include/utils.h"
 
 #include <string.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/Xcomposite.h>
 
 #define KEEP_DRAWING_SECONDS 0.15
 
@@ -50,7 +52,42 @@ void gsr_keys_overlay_deinit(gsr_keys_overlay *self) {
     self->display = NULL;
 }
 
+static int gsr_keys_overlay_init_copy(gsr_keys_overlay *self, Window window) {
+    WindowTexture *texture = &self->texture;
+    Window root;
+    int x, y;
+    unsigned int depth;
+    texture->display = self->display;
+    texture->window = window;
+    texture->egl = self->egl;
+    XCompositeRedirectWindow(self->display, window, CompositeRedirectAutomatic);
+    texture->redirected = 1;
+    if(!XGetGeometry(self->display, window, &root, &x, &y, &texture->window_width, &texture->window_height, &texture->window_border, &depth))
+        return -1;
+
+    texture->pixmap = XCompositeNameWindowPixmap(self->display, window);
+    texture->texture_id = gl_create_texture(self->egl, texture->window_width, texture->window_height, depth == 32 ? GL_RGBA8 : GL_RGB8, GL_RGBA, GL_LINEAR);
+    return texture->pixmap && texture->texture_id ? 0 : -1;
+}
+
+static bool gsr_keys_overlay_copy(gsr_keys_overlay *self) {
+    const WindowTexture *texture = &self->texture;
+    XImage *image = XGetImage(self->display, texture->pixmap, 0, 0, texture->window_width, texture->window_height, AllPlanes, ZPixmap);
+    if(!image)
+        return false;
+
+    const bool supported = image->bits_per_pixel == 32 && image->bytes_per_line == image->width * 4;
+    if(supported) {
+        self->egl->glBindTexture(GL_TEXTURE_2D, texture->texture_id);
+        self->egl->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, image->width, image->height, GL_RGBA, GL_UNSIGNED_BYTE, image->data);
+        self->egl->glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    XDestroyImage(image);
+    return supported;
+}
+
 static bool gsr_keys_overlay_update(gsr_keys_overlay *self) {
+    const bool copy = self->egl->context_type == GSR_GL_CONTEXT_TYPE_GLX;
     const double now = clock_get_monotonic_seconds();
     const Window window = gsr_keys_overlay_find_window(self->display);
     XWindowAttributes attr;
@@ -67,11 +104,15 @@ static bool gsr_keys_overlay_update(gsr_keys_overlay *self) {
 
     if(self->texture.window != window || (int)self->texture.window_width != attr.width || (int)self->texture.window_height != attr.height) {
         gsr_keys_overlay_release_texture(self);
-        if(window_texture_init(&self->texture, self->display, window, self->egl) != 0) {
+        const int result = copy ? gsr_keys_overlay_init_copy(self, window) : window_texture_init(&self->texture, self->display, window, self->egl);
+        if(result != 0) {
             gsr_keys_overlay_release_texture(self);
             return false;
         }
     }
+
+    if(copy && !gsr_keys_overlay_copy(self))
+        return false;
 
     self->pos = (vec2i){ attr.x, y };
     return true;
@@ -101,7 +142,7 @@ void gsr_keys_overlay_draw(gsr_keys_overlay *self, gsr_color_conversion *color_c
     gsr_color_conversion_draw(color_conversion, window_texture_get_opengl_texture_id(&self->texture),
         pos, (vec2i){ size.x * scale.x, size.y * scale.y },
         (vec2i){0, 0}, size, size,
-        GSR_ROT_0, flip, GSR_SOURCE_COLOR_RGB, false);
+        GSR_ROT_0, flip, self->egl->context_type == GSR_GL_CONTEXT_TYPE_GLX ? GSR_SOURCE_COLOR_BGR : GSR_SOURCE_COLOR_RGB, false);
     gsr_color_conversion_end_clip(color_conversion);
     color_conversion->zoom = zoom;
 }
