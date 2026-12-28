@@ -1,6 +1,6 @@
 #!/bin/sh
 missing=
-for tool in "${CC:-cc}" make python3 nasm pkg-config; do
+for tool in "${CC:-cc}" make python3 nasm pkg-config cmp; do
 	command -v "$tool" >/dev/null || missing="$missing $tool"
 done
 if command -v pkg-config >/dev/null; then
@@ -37,7 +37,7 @@ case " $system " in
 
 	Install them with:
 
-	    sudo dnf install gcc gcc-c++ make git python3 nasm pkgconf-pkg-config libX11-devel libXext-devel libXScrnSaver-devel libXi-devel libXrandr-devel libXcomposite-devel libXfixes-devel libXdamage-devel libxcb-devel libva-devel libdrm-devel pulseaudio-libs-devel pipewire-devel libglvnd-devel libcap-devel pango-devel cairo-devel libxkbcommon-devel vulkan-headers vulkan-loader-devel libnotify libcap
+	    sudo dnf install gcc gcc-c++ make diffutils git python3 nasm pkgconf-pkg-config libX11-devel libXext-devel libXScrnSaver-devel libXi-devel libXrandr-devel libXcomposite-devel libXfixes-devel libXdamage-devel libxcb-devel libva-devel libdrm-devel pulseaudio-libs-devel pipewire-devel libglvnd-devel libcap-devel pango-devel cairo-devel libxkbcommon-devel vulkan-headers vulkan-loader-devel libnotify libcap
 	LIST
 	;;
 *)
