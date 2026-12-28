@@ -81,6 +81,18 @@ The recorder moves and scales everything it draws in one place, `gsr_color_conve
 
 The key display must not zoom. In a recorded window it is a separate popup, so it is drawn without zoom. In a region or full screen it is already part of the screen picture. While zoomed, the recorder owns the X selection `_REC_ZOOM`, and `rec-keys` then moves its window down by one screen height. The recorder finds that window through the selection `_REC_KEYS` and draws it at its normal place. The X server drops a selection when its owner ends, so a crash brings the key display back.
 
+## Drawing
+
+`rec draw` holds `rec.draw.lock` and becomes `rec-keys draw`. That program stays as long as there is a drawing. Running `rec draw` again only sends it SIGUSR1, and it ignores the signal unless a key is really held, so late key repeats cannot clear anything.
+
+While the key is held it grabs the pointer, so clicks do not reach other programs. It owns the X selection `_REC_DRAW` meanwhile, which tells the click rings to stay away. Each stroke is kept as a list of points. Undo drops the last one and draws the rest again.
+
+While a freehand line grows, only its new piece is drawn and added to the shape, at most once every 12 ms. Redrawing the whole line each time made long lines drop frames. The line is drawn once more in full when the button is released.
+
+The layer is one window over the whole screen, cut to the shape of the strokes. Without the cut, a compositor with background blur blurs everything behind it. Pixels outside the cut are never repainted, but the recorder reads them in window recordings. So the window is shown whole and empty first, and old pixels are cleared before the shape shrinks. The click ring uses the same order.
+
+It checks twice a second whether the recording it saw has ended, and then ends too.
+
 ## Disk space
 
 `rec` checks the free space of the output folder every two seconds while recording. Below `diskwarn` it warns once, and below `diskstop` it sends the usual stop signal, so the file is finished normally.

@@ -8,11 +8,12 @@ A small screen recorder for Linux on X11. Press a key, drag a region or click a 
 2. A recorded window can move or be covered, and the video still shows only the window.
 3. Show pressed keys and mouse clicks for tutorials and bug reports.
 4. Hold a key to zoom in on the pointer while recording.
-5. Switch the microphone on and off in the middle of a recording.
-6. Record the sound of one app and leave everything else out.
-7. Keep the last 30 seconds in memory and save them after something happened.
-8. Play, trim, shrink or turn a recording into a gif from its notification.
-9. Everything is set in one `config.h`.
+5. Draw lines, arrows and circles on the screen, and undo them.
+6. Switch the microphone on and off in the middle of a recording.
+7. Record the sound of one app and leave everything else out.
+8. Keep the last 30 seconds in memory and save them after something happened.
+9. Play, trim, shrink or turn a recording into a gif from its notification.
+10. Everything is set in one `config.h`.
 
 It runs on X11 only, not Wayland. It is used and tested on an AMD laptop. NVIDIA and Intel are not tested yet.
 
@@ -30,6 +31,7 @@ It runs on X11 only, not Wayland. It is used and tested on an AMD laptop. NVIDIA
     rec keys     show or hide the keys you press
     rec clicks   show or hide a ring around mouse clicks
     rec zoom     zoom in on the pointer while its key is held
+    rec draw     draw on the screen while its key is held
     rec pause    pause or resume
     rec stop     stop and save
 
@@ -98,6 +100,9 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + z
         rec zoom
 
+    super + ctrl + d
+        rec draw
+
     super + ctrl + b
         rec replay
 
@@ -141,6 +146,22 @@ The picture stays still for small movements and follows larger ones. Clicks zoom
 Set how close it gets with `zoomlevel`, from 1 to 10, and how long the movement takes in milliseconds with `zoomtime`, from 50 to 5000. Text gets softer at higher levels, because the video cannot show more detail than the screen has.
 
 It works in every mode with a picture and in instant replay.
+
+## Drawing
+
+Hold the key that runs `rec draw` and use the mouse:
+
+    drag left            draw freehand
+    shift and drag left  circle
+    drag right           arrow
+    alt and drag left    arrow too
+    click right          undo, again for the one before
+
+Let go and the drawing stays while the mouse works normally again. Hold the key again to add more. Tap it quickly to clear everything. When the recording stops, the drawing clears by itself.
+
+Drawings zoom with the picture, and click rings are hidden while you draw. It also works without recording. Run it from a shortcut, because without a held key it ends at once. Set `drawcolor` and `drawwidth` in `config.h`.
+
+In a recorded window, drawings need `popups` set to 1. They stay where they are on the screen if the window moves.
 
 ## Low disk space
 

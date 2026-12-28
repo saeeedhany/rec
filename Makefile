@@ -9,7 +9,7 @@ rec: rec.c config.h config.mk
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ rec.c $(LDFLAGS) $(LDLIBS)
 
 rec-keys: keys.c config.h config.mk
-	$(CC) $(CPPFLAGS) -DKEYS $(CFLAGS) -Wno-unused-variable -Wno-unused-const-variable `pkg-config --cflags $(KEYSDEPS)` -o $@ keys.c $(LDFLAGS) `pkg-config --libs $(KEYSDEPS)`
+	$(CC) $(CPPFLAGS) -DKEYS $(CFLAGS) -Wno-unused-variable -Wno-unused-const-variable `pkg-config --cflags $(KEYSDEPS)` -o $@ keys.c $(LDFLAGS) `pkg-config --libs $(KEYSDEPS)` -lm
 
 recorder:
 	sh recorder.sh

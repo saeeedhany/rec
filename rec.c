@@ -1122,6 +1122,22 @@ held(const char *keys)
 }
 
 static int
+draw(void)
+{
+	pid_t owner;
+	int fd;
+
+	setpaths("rec.draw");
+	if ((fd = lock(&owner)) < 0)
+		return owner > 0 && !kill(owner, SIGUSR1) ? 0 : 1;
+	fcntl(fd, F_SETFD, 0);
+	signal(SIGUSR1, SIG_IGN);
+	execl(LIBDIR "/rec-keys", "rec-keys", "draw", (char *)NULL);
+	die("cannot run %s: %s", LIBDIR "/rec-keys", strerror(errno));
+	return 1;
+}
+
+static int
 zoomsignal(const char *name, pid_t *pid, int sig)
 {
 	pid_t now;
@@ -1380,6 +1396,8 @@ main(int argc, char *argv[])
 			return savereplay();
 		if (!strcmp(argv[1], "keys"))
 			return toggleshow("keys", "pressed keys", "passwords you type are visible too");
+		if (!strcmp(argv[1], "draw"))
+			return draw();
 		if (!strcmp(argv[1], "zoom"))
 			return zoom();
 		if (!strcmp(argv[1], "clicks"))
@@ -1389,7 +1407,7 @@ main(int argc, char *argv[])
 				return start(&modes[i]);
 	}
 	fputs("usage: rec [-t time] select|area|full|last|sound\n"
-		"       rec mic|app|pause|stop|replay|save|keys|clicks|zoom|-v\n"
+		"       rec mic|app|pause|stop|replay|save|keys|clicks|zoom|draw|-v\n"
 		"       rec menu file\n", stderr);
 	return 2;
 }
