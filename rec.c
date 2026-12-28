@@ -11,6 +11,7 @@
 #include <sys/prctl.h>
 #include <sys/signalfd.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -33,6 +34,7 @@ typedef struct {
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MAXARGS 128
+#define DISKCHECK 2
 #define MICON (SIGRTMIN + 7)
 #define MICOFF (SIGRTMIN + 8)
 
@@ -70,6 +72,7 @@ static Window root;
 static sigset_t sigs;
 static int lockfd = -1;
 static long limit;
+static int diskfull;
 static const char *limittext;
 static char lockpath[PATH_MAX], logpath[PATH_MAX], statepath[PATH_MAX], lastpath[PATH_MAX], micpath[PATH_MAX];
 
@@ -500,6 +503,19 @@ outputdir(char *dir, size_t size)
 	makedirs(dir);
 }
 
+static long
+diskfree(void)
+{
+	static char dir[PATH_MAX];
+	struct statvfs st;
+
+	if (!dir[0])
+		outputdir(dir, sizeof(dir));
+	if (statvfs(dir, &st) < 0)
+		return LONG_MAX;
+	return (double)st.f_bavail * st.f_frsize / 1e6;
+}
+
 static void
 makename(char *buf, size_t size, const char *fmt, const char *type)
 {
@@ -665,14 +681,17 @@ static int
 announce(void)
 {
 	struct timespec now, end;
-	char ms[32], text[256];
+	char ms[32], text[256], space[64] = "";
+	long mb = diskfree();
 	int sig, wait = startdelay + fadedelay;
 
 	if (startdelay <= 0 || !notifycmd[0])
 		return 1;
+	if (mb < diskwarn)
+		format(space, sizeof(space), ", only %ld MB of disk left", mb);
 	format(ms, sizeof(ms), "%d", startdelay);
-	format(text, sizeof(text), "%s%s%s%s", starttext, micon() ? ", microphone on" : "",
-		limit ? ", stops after " : "", limit ? limittext : "");
+	format(text, sizeof(text), "%s%s%s%s%s", starttext, micon() ? ", microphone on" : "",
+		limit ? ", stops after " : "", limit ? limittext : "", space);
 	notifyfor(ms, "recording starts now", text);
 	clock_gettime(CLOCK_MONOTONIC, &end);
 	end.tv_sec += wait / 1000;
@@ -734,8 +753,10 @@ nextsignal(double left)
 static int
 supervise(pid_t pid, int mic, int awake)
 {
-	double begin = seconds(), elapsed = 0;
-	int status = 0, paused = 0, limited = limit > 0, sig;
+	double begin = seconds(), elapsed = 0, wait;
+	char text[128];
+	long mb;
+	int status = 0, paused = 0, limited = limit > 0, warned = diskfree() < diskwarn, sig;
 
 	dpy = awake ? XOpenDisplay(NULL) : NULL;
 	holdscreen(1);
@@ -743,13 +764,22 @@ supervise(pid_t pid, int mic, int awake)
 	if (micon() != mic)
 		kill(pid, micon() ? MICON : MICOFF);
 	while (waitpid(pid, &status, WNOHANG) != pid) {
+		wait = DISKCHECK;
 		if (limited && !paused)
-			sig = nextsignal(begin + limit - seconds());
-		else
-			sig = sigwaitinfo(&sigs, NULL);
+			wait = MIN(wait, begin + limit - seconds());
+		sig = nextsignal(wait);
 		if (limited && !paused && seconds() - begin >= limit) {
 			limited = 0;
 			kill(pid, SIGINT);
+		}
+		mb = diskfree();
+		if (!diskfull && mb < diskstop) {
+			diskfull = 1;
+			kill(pid, SIGINT);
+		} else if (!warned && mb < diskwarn) {
+			warned = 1;
+			format(text, sizeof(text), "%ld MB left, recording stops at %d MB", mb, diskstop);
+			notify("disk almost full", text);
 		}
 		if (sig < 0 || sig == SIGCHLD)
 			continue;
@@ -863,6 +893,8 @@ record(const Target *t)
 
 	saved = !stat(file, &st) && st.st_size > 0;
 	if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && saved) {
+		if (diskfull)
+			notify("recording stopped", "the disk is almost full");
 		offer("recording saved", file);
 		return 0;
 	}
@@ -998,21 +1030,25 @@ replay(void)
 }
 
 static int
-togglekeys(void)
+toggleshow(const char *what, const char *title, const char *body)
 {
+	char name[32], text[64];
 	pid_t owner;
 	int fd;
 
-	setpaths("rec.keys");
+	format(name, sizeof(name), "rec.%s", what);
+	setpaths(name);
 	if ((fd = lock(&owner)) < 0) {
 		if (owner <= 0 || kill(owner, SIGTERM) < 0)
 			return 1;
-		notify("pressed keys hidden", "");
+		format(text, sizeof(text), "%s hidden", title);
+		notify(text, "");
 		return 0;
 	}
 	fcntl(fd, F_SETFD, 0);
-	notify("pressed keys shown", "passwords you type are visible too");
-	execl(LIBDIR "/rec-keys", "rec-keys", (char *)NULL);
+	format(text, sizeof(text), "%s shown", title);
+	notify(text, body);
+	execl(LIBDIR "/rec-keys", "rec-keys", what, (char *)NULL);
 	die("cannot run %s: %s", LIBDIR "/rec-keys", strerror(errno));
 	return 1;
 }
@@ -1091,6 +1127,8 @@ start(const Mode *m)
 		return owner > 0 && !kill(owner, SIGINT) ? 0 : 1;
 	signal(SIGINT, SIG_DFL);
 	signal(SIGUSR2, SIG_IGN);
+	if (diskfree() < diskstop)
+		die("the disk is almost full, only %ld MB left", diskfree());
 	opendisplay();
 	if (!m->pick(&t))
 		return 0;
@@ -1166,13 +1204,15 @@ main(int argc, char *argv[])
 		if (!strcmp(argv[1], "save"))
 			return savereplay();
 		if (!strcmp(argv[1], "keys"))
-			return togglekeys();
+			return toggleshow("keys", "pressed keys", "passwords you type are visible too");
+		if (!strcmp(argv[1], "clicks"))
+			return toggleshow("clicks", "mouse clicks", "");
 		for (i = 0; i < LEN(modes); i++)
 			if (!strcmp(argv[1], modes[i].name))
 				return start(&modes[i]);
 	}
 	fputs("usage: rec [-t time] select|area|full|last|sound\n"
-		"       rec mic|pause|stop|replay|save|keys|-v\n"
+		"       rec mic|pause|stop|replay|save|keys|clicks|-v\n"
 		"       rec menu file\n", stderr);
 	return 2;
 }

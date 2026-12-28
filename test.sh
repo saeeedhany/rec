@@ -198,6 +198,56 @@ printf 'x\n%d\nx\n' "${W:-0}" > "$T/run/rec.last"; xdotool key a; wait_for shown
 check "keys belong to the recorded window" '[ -n "$W" ] && [ "$(($(xprop -name rec-keys WM_TRANSIENT_FOR | awk "{print \$NF}")))" = "$((W))" ]'
 rm "$T/run/rec.state" "$T/run/rec.last"; "$bin" keys 2>/dev/null; wait $kp
 check "keys turn off" '! xwininfo -name rec-keys >/dev/null 2>&1 && grep -q "keys hidden" "$T/notes"'
+ringed() { xwininfo -name rec-clicks 2>/dev/null | grep -q IsViewable; }
+reset; "$bin" clicks 2>/dev/null & cp=$!; wait_for "xwininfo -name rec-clicks >/dev/null 2>&1"; sleep 0.2
+xdotool mousemove 600 500 click 1; wait_for ringed
+check "a click shows a ring around the pointer" 'ringed && xwininfo -name rec-clicks | grep -q "Absolute upper-left X:  576" && xwininfo -name rec-clicks | grep -q "Absolute upper-left Y:  476"'
+sleep 0.8; check "the ring hides after a moment" '! ringed'
+xdotool click 4; sleep 0.15; check "scrolling shows nothing" '! ringed'
+xdotool mousedown 1; sleep 0.8; xdotool mousemove 700 550; sleep 0.1
+check "the ring follows a drag" 'ringed && xwininfo -name rec-clicks | grep -q "Absolute upper-left X:  676"'
+xdotool mouseup 1; sleep 0.8; check "the ring hides after a drag" '! ringed'
+begin select; sleep 0.2; xdotool click 3; wait_for ringed
+check "clicks show while a program holds the pointer" ringed
+wait $pid
+printf 'running %s 1\n' $$ > "$T/run/rec.state"
+printf 'x\n%d\nx\n' "${W:-0}" > "$T/run/rec.last"; xdotool click 1; wait_for ringed
+check "the ring belongs to the recorded window" '[ "$(($(xprop -name rec-clicks WM_TRANSIENT_FOR | awk "{print \$NF}")))" = "$((W))" ]'
+rm "$T/run/rec.state" "$T/run/rec.last"; "$bin" clicks 2>/dev/null; wait $cp
+check "clicks turn off" '! xwininfo -name rec-clicks >/dev/null 2>&1 && grep -q "clicks hidden" "$T/notes"'
+cat > "$T/disk.c" <<'FAKE'
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/statvfs.h>
+int
+statvfs(const char *path, struct statvfs *st)
+{
+	FILE *f = fopen(getenv("DISK"), "r");
+	long mb = 0;
+
+	(void)path;
+	memset(st, 0, sizeof(*st));
+	if (f && fscanf(f, "%ld", &mb) == 1)
+		st->f_bavail = mb;
+	if (f)
+		fclose(f);
+	st->f_bsize = st->f_frsize = 1000000;
+	return 0;
+}
+FAKE
+cc -shared -fPIC -o "$T/disk.so" "$T/disk.c"
+export DISK="$T/disk"
+disk() { echo "$1" > "$DISK.new"; mv "$DISK.new" "$DISK"; }
+lowdisk() { LD_PRELOAD="$T/disk.so" "$bin" "$@" 2>/dev/null & pid=$!; }
+reset; disk 400; lowdisk full; wait $pid; code=$?
+check "a full disk refuses to start" '[ $code = 1 ] && [ ! -e "$T/args" ] && grep -q "only 400 MB left" "$T/notes"'
+reset; disk 1500; lowdisk full; finish
+check "a low disk is mentioned at the start" '[ $code = 0 ] && grep -q "only 1500 MB of disk left" "$T/notes" && ! grep -q "disk almost full" "$T/notes"'
+reset; disk 9000; lowdisk full; wait_for "test -e $T/ready"; disk 1500; sleep 4.5
+check "a disk getting low warns once" '[ "$(grep -c "disk almost full 1500 MB left" "$T/notes")" = 1 ] && kill -0 $pid'
+disk 400; wait $pid; code=$?
+check "a disk almost full stops and saves" '[ $code = 0 ] && grep -q "recording stopped the disk" "$T/notes" && grep -q "recording saved" "$T/notes" && ls "$HOME"/videos/*.mp4 >/dev/null'
 saver() {
 	python3 -c 'import ctypes
 x = ctypes.CDLL("libX11.so.6"); s = ctypes.CDLL("libXss.so.1")

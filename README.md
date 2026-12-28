@@ -13,6 +13,7 @@ A small screen recorder for X11. `rec` picks the target, and its own copy of [gp
     rec replay   turn instant replay on or off
     rec save     save the last seconds of the replay
     rec keys     show or hide the keys you press
+    rec clicks   show or hide a ring around mouse clicks
     rec pause    pause or resume
     rec stop     stop and save
 
@@ -66,6 +67,9 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + k
         rec keys
 
+    super + ctrl + c
+        rec clicks
+
     super + ctrl + b
         rec replay
 
@@ -85,6 +89,16 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 Everything you type is visible while it is on, passwords included. Keys pressed while a program has locked the keyboard, such as a screen locker, are not shown.
 
 Change the font, colors, position and time with the `key` settings in `config.h`.
+
+## Mouse clicks
+
+`rec clicks` draws a ring around the pointer when you click, and running it again turns it off. The ring is thick while the button is down and follows a drag. Left, middle and right clicks have their own colors, set in `clickcolors`. Change the size, line width and time with `clicksize`, `clickwidth` and `clicktime`.
+
+It works in every mode, including a single window when `popups` is 1, and together with `rec keys`. It is off after you log in.
+
+## Low disk space
+
+You get a warning when less than `diskwarn` MB is free. At `diskstop` MB the recording stops and is saved, and a new one does not start. Set both to 0 to turn this off. Instant replay does not check.
 
 ## Trim and share
 
