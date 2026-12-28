@@ -26,6 +26,9 @@ test:
 	sh test.sh
 	sh test_share.sh
 
+test-recorder: recorder
+	sh test_recorder.sh
+
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(LIBDIR) $(DESTDIR)$(MANDIR)/man1 $(DESTDIR)$(MANDIR)/man5
 	install -m 755 rec $(DESTDIR)$(PREFIX)/bin/rec
@@ -50,4 +53,4 @@ site:
 clean:
 	rm -f rec rec-keys .flags
 
-.PHONY: all always deps site recorder test install helper uninstall clean
+.PHONY: all always deps site recorder test test-recorder install helper uninstall clean
