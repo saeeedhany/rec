@@ -1,4 +1,5 @@
 #include "../../include/capture/nvfbc.h"
+#include "../../include/capture/keys_overlay.h"
 #include "../../include/log.h"
 #include "../../external/NvFBC.h"
 #include "../../include/egl.h"
@@ -41,6 +42,8 @@ typedef struct {
     uint32_t tracking_width, tracking_height;
     vec2i capture_pos;
     vec2i capture_size;
+    vec2i screen_pos;
+    gsr_keys_overlay keys_overlay;
 
     gsr_capture_nvfbc_frame frame;
     int pre_capture_result;
@@ -157,6 +160,8 @@ static int gsr_capture_nvfbc_setup_handle(gsr_capture_nvfbc *self) {
         status = self->nv_fbc_function_list.nvFBCCreateHandle(&self->nv_fbc_handle, &create_params);
         if(status != NVFBC_SUCCESS) {
             gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_capture_nvfbc_start failed: %s", self->nv_fbc_function_list.nvFBCGetLastErrorStr(self->nv_fbc_handle));
+            if(status == NVFBC_ERR_UNSUPPORTED || status == NVFBC_ERR_MAX_CLIENTS)
+                gsr_log(GSR_LOG_LEVEL_ERROR, "NVIDIA refused to capture the screen. It allows only one screen capture at a time, so stop the replay or the other recording, or record a window");
             goto error_cleanup;
         }
     }
@@ -245,6 +250,7 @@ static int gsr_capture_nvfbc_setup_session(gsr_capture_nvfbc *self) {
 }
 
 static void gsr_capture_nvfbc_stop(gsr_capture_nvfbc *self) {
+    gsr_keys_overlay_deinit(&self->keys_overlay);
     gsr_capture_nvfbc_destroy_session_and_handle(self);
     if(self->library) {
         dlclose(self->library);
@@ -281,6 +287,7 @@ static vec2i gsr_capture_nvfbc_update_capture_area(gsr_capture_nvfbc *self) {
     /* Nvfbc captures the x11 screen, which is scaled when the monitor is scaled, while the video is recorded unscaled */
     self->capture_pos = gsr_monitor_drm_to_logical(&monitor, capture_pos);
     self->capture_size = gsr_monitor_drm_to_logical(&monitor, video_size);
+    self->screen_pos = (vec2i){ monitor.logical_pos.x + self->capture_pos.x, monitor.logical_pos.y + self->capture_pos.y };
     return video_size;
 }
 
@@ -462,6 +469,14 @@ static int gsr_capture_nvfbc_capture(gsr_capture *cap, gsr_capture_metadata *cap
     const vec2i output_size = scale_keep_aspect_ratio(self->capture_size, capture_metadata->recording_size);
     const vec2i target_pos = gsr_capture_get_target_position(output_size, capture_metadata);
 
+    if(color_conversion->zoom && self->capture_size.x > 0 && self->capture_size.y > 0) {
+        const vec2d pointer = {
+            target_pos.x + (self->params.cursor->position.x - self->screen_pos.x) * ((double)output_size.x / self->capture_size.x),
+            target_pos.y + (self->params.cursor->position.y - self->screen_pos.y) * ((double)output_size.y / self->capture_size.y)
+        };
+        gsr_zoom_follow(color_conversion->zoom, pointer, target_pos, output_size);
+    }
+
     //self->params.egl->glFlush();
     //self->params.egl->glFinish();
 
@@ -469,6 +484,12 @@ static int gsr_capture_nvfbc_capture(gsr_capture *cap, gsr_capture_metadata *cap
         target_pos, output_size,
         self->capture_pos, self->capture_size, self->frame.size,
         GSR_ROT_0, capture_metadata->flip, GSR_SOURCE_COLOR_BGR, false);
+
+    if(color_conversion->zoom) {
+        if(!self->keys_overlay.display)
+            gsr_keys_overlay_init(&self->keys_overlay, self->params.egl, gsr_window_get_display(self->params.egl->window));
+        gsr_keys_overlay_draw(&self->keys_overlay, color_conversion, self->screen_pos, self->capture_size, target_pos, output_size, capture_metadata->flip);
+    }
 
     //self->params.egl->glFlush();
     //self->params.egl->glFinish();

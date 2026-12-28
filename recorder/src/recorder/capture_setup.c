@@ -296,6 +296,7 @@ static gsr_capture* create_monitor_capture(const gsr_recorder_settings *settings
         gsr_capture_nvfbc_params nvfbc_params;
         memset(&nvfbc_params, 0, sizeof(nvfbc_params));
         nvfbc_params.egl = egl;
+        nvfbc_params.cursor = &deps->x11_cursor;
         nvfbc_params.display_to_capture = capture_source_real;
         nvfbc_params.fps = settings->fps;
         nvfbc_params.direct_capture = direct_capture;
@@ -432,12 +433,7 @@ static vec2i video_sources_get_total_size(const gsr_video_sources *self) {
 }
 
 static int video_source_start(gsr_video_source *self) {
-    const int capture_result = gsr_capture_start(self->capture, &self->metadata);
-    if(capture_result != 0) {
-        gsr_log(GSR_LOG_LEVEL_ERROR, "gsr_capture_start failed");
-        return -capture_result;
-    }
-    return GSR_ERROR_OK;
+    return gsr_capture_start(self->capture, &self->metadata) == 0 ? GSR_ERROR_OK : GSR_ERROR_GENERIC;
 }
 
 int gsr_video_sources_create(gsr_video_sources *self, const gsr_recorder_settings *settings, gsr_egl *egl, gsr_capture_deps *deps, bool prefer_ximage, gsr_capture_sources *capture_sources, vec2i *video_size) {
