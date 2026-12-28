@@ -9,9 +9,10 @@ A small screen recorder for Linux on X11. Press a key, drag a region or click a 
 3. Show pressed keys and mouse clicks for tutorials and bug reports.
 4. Hold a key to zoom in on the pointer while recording.
 5. Switch the microphone on and off in the middle of a recording.
-6. Keep the last 30 seconds in memory and save them after something happened.
-7. Play, trim, shrink or turn a recording into a gif from its notification.
-8. Everything is set in one `config.h`.
+6. Record the sound of one app and leave everything else out.
+7. Keep the last 30 seconds in memory and save them after something happened.
+8. Play, trim, shrink or turn a recording into a gif from its notification.
+9. Everything is set in one `config.h`.
 
 It runs on X11 only, not Wayland. It is used and tested on an AMD laptop. NVIDIA and Intel are not tested yet.
 
@@ -23,6 +24,7 @@ It runs on X11 only, not Wayland. It is used and tested on an AMD laptop. NVIDIA
     rec last     record the last target again
     rec sound    record only sound to an mp3 file
     rec mic      turn the microphone on or off
+    rec app      choose one app to record sound from, or all sound
     rec replay   turn instant replay on or off
     rec save     save the last seconds of the replay
     rec keys     show or hide the keys you press
@@ -84,6 +86,9 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + m
         rec mic
 
+    super + ctrl + o
+        rec app
+
     super + ctrl + k
         rec keys
 
@@ -104,6 +109,14 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
 
     super + ctrl + s
         rec stop
+
+## Sound from one app
+
+`rec app` lists the apps that are playing sound. Pick one, and the next recordings contain only its sound, plus your microphone if that is on. Pick `all sound` to go back. The choice is forgotten when you log out, and the start message shows it while it is set.
+
+An app is remembered by name, so it can be closed and opened again, even in the middle of a recording. You can also type the name of an app that is not playing yet. If it never plays, the recording has no sound from it.
+
+The choice replaces `default_output` in `audio`. It works in every mode. Instant replay uses the choice from when it was turned on. It needs PipeWire. The list is shown with dmenu, and `appmenu` in `config.h` changes that to any program that reads lines and prints the chosen one.
 
 ## Pressed keys
 
