@@ -54,4 +54,7 @@ static const char *clickcolors[] = { "#f9e2af", "#a6e3a1", "#89b4fa" };
 static const int clicksize     = 48;
 static const int clickwidth    = 3;
 static const int clicktime     = 400;
+
+static const char *drawcolor   = "#f38ba8";
+static const int drawwidth     = 5;
 #endif

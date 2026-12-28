@@ -274,6 +274,32 @@ printf 'x\n%d\nx\n' "${W:-0}" > "$T/run/rec.last"; xdotool click 1; wait_for rin
 check "the ring belongs to the recorded window" '[ "$(($(xprop -name rec-clicks WM_TRANSIENT_FOR | awk "{print \$NF}")))" = "$((W))" ]'
 rm "$T/run/rec.state" "$T/run/rec.last"; "$bin" clicks 2>/dev/null; wait $cp
 check "clicks turn off" '! xwininfo -name rec-clicks >/dev/null 2>&1 && grep -q "clicks hidden" "$T/notes"'
+drawn() { xwininfo -shape -name rec-draw 2>/dev/null | awk '/shape extents/{print $NF; exit}'; }
+hold() { xdotool keydown d; "$bin" draw & }
+line() { xdotool mousemove "$2" "$3" mousedown "$1"; sleep 0.05; xdotool mousemove "$4" "$5"; sleep 0.05; xdotool mouseup "$1"; sleep 0.1; }
+reset; hold; dp=$!; wait_for "xwininfo -name rec-draw | grep -q IsViewable"; sleep 0.1
+check "nothing is drawn at first" '[ "$(xwininfo -shape -name rec-draw | grep -c "0x0\|No window shape")" -ge 1 ] || [ -z "$(drawn)" ]'
+line 1 100 100 200 150; one=$(drawn)
+check "dragging draws a line" 'echo "$one" | grep -qE "^1[01][0-9]x[56][0-9]\+9[0-9]\+9[0-9]$"'
+line 3 300 300 500 400; two=$(drawn)
+check "a right drag adds an arrow" 'echo "$two" | grep -qE "^4[01][0-9]x3[01][0-9]\+9[0-9]\+9[0-9]$"'
+line 3 600 600 602 601; sleep 0.1
+check "a right click removes the last one" '[ "$(drawn)" = "$one" ]'
+line 3 600 600 600 600
+check "another right click removes the one before" '[ "$(drawn)" != "$one" ]'
+xdotool keydown alt; line 1 100 100 200 150; xdotool keyup alt
+check "alt and a left drag draws an arrow too" '[ -n "$(drawn)" ] && [ "$(drawn)" != "$one" ]'
+"$bin" clicks 2>/dev/null & cp=$!; wait_for "xwininfo -name rec-clicks >/dev/null 2>&1"; sleep 0.2
+xdotool click 1; sleep 0.2; check "drawing shows no click ring" '! ringed'
+xdotool keyup d; sleep 0.2; xdotool click 1; wait_for ringed
+check "the drawing stays and clicks work again" 'kill -0 $dp && ringed'
+"$bin" clicks 2>/dev/null; wait $cp
+hold; sleep 0.1; xdotool keyup d; wait_for "! kill -0 $dp"
+check "a quick tap clears the drawing" '! kill -0 $dp 2>/dev/null && ! xwininfo -name rec-draw >/dev/null 2>&1'
+begin full; wait_for "test -e $T/run/rec.state"; hold; dp=$!; wait_for "xwininfo -name rec-draw | grep -q IsViewable"; line 1 100 100 200 150; xdotool keyup d; sleep 0.7
+check "the drawing stays while recording" 'kill -0 $dp'
+finish; wait_for "! kill -0 $dp"
+check "the drawing clears when the recording stops" '! kill -0 $dp 2>/dev/null'
 cat > "$T/disk.c" <<'FAKE'
 #include <stdio.h>
 #include <stdlib.h>
