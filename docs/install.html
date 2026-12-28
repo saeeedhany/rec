@@ -29,7 +29,7 @@
 <div class="shell">
 <nav id="side" class="side" aria-label="Documentation"><div class="side-in">
 <h2>Use</h2><ul>
-<li><a href="install.html" aria-current="page">Install</a><ul class="inner"><li><a href="#install-the-packages">Install the packages</a></li><li><a href="#build-and-install">Build and install</a></li><li><a href="#allow-it-to-read-the-screen">Allow it to read the screen</a></li><li><a href="#set-up-the-shortcuts">Set up the shortcuts</a></li><li><a href="#set-up-the-menu-of-saved-files">Set up the menu of saved files</a></li><li><a href="#show-the-time-in-a-status-bar">Show the time in a status bar</a></li><li><a href="#install-for-every-user">Install for every user</a></li><li><a href="#update">Update</a></li><li><a href="#uninstall">Uninstall</a></li></ul></li>
+<li><a href="install.html" aria-current="page">Install</a><ul class="inner"><li><a href="#arch-from-the-aur">Arch, from the AUR</a></li><li><a href="#install-the-packages">Install the packages</a></li><li><a href="#build-and-install">Build and install</a></li><li><a href="#allow-it-to-read-the-screen">Allow it to read the screen</a></li><li><a href="#set-up-the-shortcuts">Set up the shortcuts</a></li><li><a href="#set-up-the-menu-of-saved-files">Set up the menu of saved files</a></li><li><a href="#show-the-time-in-a-status-bar">Show the time in a status bar</a></li><li><a href="#install-for-every-user">Install for every user</a></li><li><a href="#update">Update</a></li><li><a href="#uninstall">Uninstall</a></li></ul></li>
 <li><a href="guide.html">Guide</a></li>
 <li><a href="problems.html">Problems</a></li>
 </ul><h2>Reference</h2><ul>
@@ -39,9 +39,15 @@
 </div></nav>
 <main id="text" class="page">
 <h1>Install</h1>
-<p class="lead">Install the build tools, build, then bind the keys. It takes about ten minutes, and most of that is waiting.</p>
+<p class="lead">On Arch it is one command. Anywhere else, install the build tools, build, then bind the keys. It takes about ten minutes, and most of that is waiting.</p>
+
+<h2 id="arch-from-the-aur">Arch, from the AUR</h2>
+<pre><code>yay -S rec</code></pre>
+<p>This builds the latest release and allows it to read the screen, so you can go straight to <a href="#set-up-the-shortcuts">the shortcuts</a>. Updates arrive with <code>yay -Syu</code>, and <code>sudo pacman -R rec</code> removes it.</p>
+<p>It uses the default settings. To change <a href="rec-config.5.html"><code>config.h</code></a>, build from source as shown below. It cannot be installed together with SoX, because both have a command called <code>rec</code>.</p>
 
 <h2 id="install-the-packages">Install the packages</h2>
+<p>From here on is for building from source, on any system.</p>
 <h3 id="arch">Arch</h3>
 <pre><code>sudo pacman -S --needed base-devel git python nasm \
     libx11 libxext libxss libxi libxrandr libxcomposite \
@@ -179,7 +185,7 @@ sudo rm /usr/local/bin/gsr-kms-server</code></pre>
 
 <footer class="turn"><a class="next" href="guide.html"><span>Next</span>Guide</a></footer>
 </main>
-<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#install-the-packages">Install the packages</a></li><li><a href="#build-and-install">Build and install</a></li><li><a href="#allow-it-to-read-the-screen">Allow it to read the screen</a></li><li><a href="#set-up-the-shortcuts">Set up the shortcuts</a></li><li><a href="#set-up-the-menu-of-saved-files">Set up the menu of saved files</a></li><li><a href="#show-the-time-in-a-status-bar">Show the time in a status bar</a></li><li><a href="#install-for-every-user">Install for every user</a></li><li><a href="#update">Update</a></li><li><a href="#uninstall">Uninstall</a></li></ul></aside>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#arch-from-the-aur">Arch, from the AUR</a></li><li><a href="#install-the-packages">Install the packages</a></li><li><a href="#build-and-install">Build and install</a></li><li><a href="#allow-it-to-read-the-screen">Allow it to read the screen</a></li><li><a href="#set-up-the-shortcuts">Set up the shortcuts</a></li><li><a href="#set-up-the-menu-of-saved-files">Set up the menu of saved files</a></li><li><a href="#show-the-time-in-a-status-bar">Show the time in a status bar</a></li><li><a href="#install-for-every-user">Install for every user</a></li><li><a href="#update">Update</a></li><li><a href="#uninstall">Uninstall</a></li></ul></aside>
 </div>
 <div class="shade"></div>
 </body>

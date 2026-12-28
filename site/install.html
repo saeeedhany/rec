@@ -1,7 +1,13 @@
 <h1>Install</h1>
-<p class="lead">Install the build tools, build, then bind the keys. It takes about ten minutes, and most of that is waiting.</p>
+<p class="lead">On Arch it is one command. Anywhere else, install the build tools, build, then bind the keys. It takes about ten minutes, and most of that is waiting.</p>
+
+<h2>Arch, from the AUR</h2>
+<pre><code>yay -S rec</code></pre>
+<p>This builds the latest release and allows it to read the screen, so you can go straight to <a href="#set-up-the-shortcuts">the shortcuts</a>. Updates arrive with <code>yay -Syu</code>, and <code>sudo pacman -R rec</code> removes it.</p>
+<p>It uses the default settings. To change <a href="rec-config.5.html"><code>config.h</code></a>, build from source as shown below. It cannot be installed together with SoX, because both have a command called <code>rec</code>.</p>
 
 <h2>Install the packages</h2>
+<p>From here on is for building from source, on any system.</p>
 <h3>Arch</h3>
 <pre><code>sudo pacman -S --needed base-devel git python nasm \
     libx11 libxext libxss libxi libxrandr libxcomposite \

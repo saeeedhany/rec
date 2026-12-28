@@ -8,6 +8,12 @@ It can also draw on the screen, zoom in while you hold a key, show pressed keys 
 
 ## Install
 
+On Arch, from the AUR:
+
+    yay -S rec
+
+It uses the default settings. To change them, or on any other system, build it from source:
+
     git clone https://github.com/saeeedhany/rec
     cd rec
     make install
