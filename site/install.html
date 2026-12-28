@@ -1,0 +1,138 @@
+<h1>Install</h1>
+<p class="lead">Install the build tools, build, then bind the keys. It takes about ten minutes, and most of that is waiting.</p>
+
+<h2>Install the packages</h2>
+<h3>Arch</h3>
+<pre><code>sudo pacman -S --needed base-devel git python nasm \
+    libx11 libxext libxss libxi libxrandr libxcomposite \
+    libxfixes libxdamage libxcb libva libdrm libpulse \
+    libpipewire libglvnd libcap pango cairo libxkbcommon \
+    vulkan-headers vulkan-icd-loader libnotify</code></pre>
+<h3>Debian and Ubuntu</h3>
+<pre><code>sudo apt install build-essential git python3 python3-venv \
+    nasm pkg-config libx11-dev libx11-xcb-dev libxext-dev \
+    libxss-dev libxi-dev libxrandr-dev libxcomposite-dev \
+    libxfixes-dev libxdamage-dev libxcb1-dev libva-dev \
+    libdrm-dev libpulse-dev libpipewire-0.3-dev libegl-dev \
+    libgl-dev libcap-dev libpango1.0-dev libcairo2-dev \
+    libxkbcommon-dev libvulkan-dev libnotify-bin libcap2-bin</code></pre>
+<h3>Fedora</h3>
+<pre><code>sudo dnf install gcc gcc-c++ make git python3 nasm \
+    pkgconf-pkg-config libX11-devel libXext-devel \
+    libXScrnSaver-devel libXi-devel libXrandr-devel \
+    libXcomposite-devel libXfixes-devel libXdamage-devel \
+    libxcb-devel libva-devel libdrm-devel \
+    pulseaudio-libs-devel pipewire-devel libglvnd-devel \
+    libcap-devel pango-devel cairo-devel \
+    libxkbcommon-devel vulkan-headers vulkan-loader-devel \
+    libnotify libcap</code></pre>
+<h3>Other systems</h3>
+<p>Run <code>make deps</code> in the source folder. It lists everything that is missing. Install the development packages for those names and run it again until it prints nothing.</p>
+<h3>Programs for the extras</h3>
+<p>The menu of a saved recording uses mpv, ffmpeg, xclip, st, nnn and gio. The list of <code>rec app</code> uses dmenu. All of them are optional and <a href="rec-config.5.html#messages">can be replaced</a>. Recording works without them.</p>
+<p>On Fedora, trimming and smaller copies need the full <code>ffmpeg</code> package from RPM Fusion, because <code>ffmpeg-free</code> cannot write H.264.</p>
+
+<h2>Build and install</h2>
+<pre><code>git clone https://github.com/saeeedhany/rec
+cd rec
+make install</code></pre>
+<p>This builds everything and puts it in <code>~/.local</code>. It does not need root. The first build takes several minutes and an internet connection, because it downloads and builds the parts of FFmpeg that it uses. Later builds take seconds.</p>
+<p>If your shell does not find <code>rec</code> afterwards, <code>~/.local/bin</code> is not in your <code>PATH</code>. Add this to the profile of your shell and log in again:</p>
+<pre><code>export PATH="$HOME/.local/bin:$PATH"</code></pre>
+
+<h2>Allow it to read the screen</h2>
+<pre><code>make helper</code></pre>
+<p>Linux lets only privileged programs read a whole screen from the graphics card. This installs one small program, <code>gsr-kms-server</code>, in <code>/usr/local/bin</code> with exactly that permission, and it asks for your password to do so. Nothing else runs with extra rights.</p>
+<p>You need it for regions, areas, full monitors and the replay. Single windows and sound work without it.</p>
+
+<h2>Set up the shortcuts</h2>
+<p>rec is made to be started from keys. Any program that can bind a key to a command works.</p>
+<h3>sxhkd</h3>
+<p>Add this to <code>~/.config/sxhkd/sxhkdrc</code>, then run <code>pkill -USR1 -x sxhkd</code>:</p>
+<pre><code>super + shift + r
+    rec select
+
+super + ctrl + s
+    rec stop
+
+super + ctrl + p
+    rec pause
+
+super + ctrl + r
+    rec full
+
+super + ctrl + shift + r
+    rec area
+
+super + ctrl + l
+    rec last
+
+super + ctrl + shift + a
+    rec sound
+
+super + ctrl + m
+    rec mic
+
+super + ctrl + o
+    rec app
+
+super + ctrl + k
+    rec keys
+
+super + ctrl + c
+    rec clicks
+
+super + ctrl + z
+    rec zoom
+
+super + ctrl + d
+    rec draw
+
+super + ctrl + b
+    rec replay
+
+super + ctrl + v
+    rec save</code></pre>
+<h3>i3</h3>
+<p>The same commands go in <code>~/.config/i3/config</code>, one line each:</p>
+<pre><code>bindsym $mod+Shift+r exec --no-startup-id rec select
+bindsym $mod+Ctrl+s exec --no-startup-id rec stop
+bindsym $mod+Ctrl+d exec --no-startup-id rec draw</code></pre>
+<h3>dwm</h3>
+<p>Add lines like these to <code>keys</code> in the <code>config.h</code> of dwm:</p>
+<pre><code>{ MODKEY|ShiftMask,   XK_r, spawn, SHCMD("rec select") },
+{ MODKEY|ControlMask, XK_s, spawn, SHCMD("rec stop") },
+{ MODKEY|ControlMask, XK_d, spawn, SHCMD("rec draw") },</code></pre>
+<p>If you pick another key for <code>rec stop</code>, change <a href="rec-config.5.html#starttext"><code>starttext</code></a> too, because the start message names it.</p>
+
+<h2>Set up the menu of saved files</h2>
+<p>When a recording is saved, a notification offers to play, trim or share it. The notification program must support actions. With dunst, middle click the notification to open the menu, and make sure <code>~/.config/dunst/dunstrc</code> names a working menu program:</p>
+<pre><code>[global]
+    dmenu = /usr/bin/dmenu -p rec
+    mouse_middle_click = do_action, close_current</code></pre>
+<p>Try it with any video:</p>
+<pre><code>rec menu ~/videos/some.mp4</code></pre>
+
+<h2>Show the time in a status bar</h2>
+<p>While something is recorded, <code>$XDG_RUNTIME_DIR/rec.state</code> says since when. This script prints the time and holds it during a pause:</p>
+<pre><code>#!/bin/sh
+read -r mode pid value 2>/dev/null &lt; "$XDG_RUNTIME_DIR/rec.state" || exit
+[ "$mode" = running ] &amp;&amp; value=$(($(date +%s) - value))
+printf 'REC %d:%02d\n' $((value / 60)) $((value % 60))</code></pre>
+
+<h2>Install for every user</h2>
+<pre><code>make PREFIX=/usr/local
+sudo make PREFIX=/usr/local install
+make helper</code></pre>
+<p>Packagers can add <code>DESTDIR</code>, and <code>HELPERDIR</code> for the place of the helper. The helper must keep the <code>cap_sys_admin</code> capability.</p>
+
+<h2>Update</h2>
+<pre><code>git pull
+make install
+make helper</code></pre>
+<p>Your <code>config.h</code> is never touched. If the new version has a setting that yours lacks, the build stops and names it. Copy its line from <code>config.def.h</code>.</p>
+
+<h2>Uninstall</h2>
+<pre><code>make uninstall
+sudo rm /usr/local/bin/gsr-kms-server</code></pre>
+<p>Your recordings stay where they are.</p>

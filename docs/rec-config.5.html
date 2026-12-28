@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en" class="docs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>rec-config(5): rec</title>
+<meta name="description" content="Every setting in config.h, with its default.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try { if (localStorage.side === "closed") document.documentElement.classList.add("closed") } catch (e) {}</script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="bar">
+<div class="bar-in">
+<button class="toggle" type="button" aria-controls="side" aria-expanded="true" aria-label="Sidebar" title="Show or hide the sidebar">
+<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M8 3.5v13"/><rect class="pane" x="2.5" y="3.5" width="5.5" height="13" rx="2"/></svg>
+</button>
+<a class="name" href="index.html">rec</a>
+<a href="install.html">Install</a>
+<a href="guide.html">Guide</a>
+<a href="rec.1.html">Manual</a>
+<a class="out" href="https://github.com/saeeedhany/rec">GitHub</a>
+</div>
+</header>
+
+<div class="shell">
+<nav id="side" class="side" aria-label="Documentation"><div class="side-in">
+<h2>Use</h2><ul>
+<li><a href="install.html">Install</a></li>
+<li><a href="guide.html">Guide</a></li>
+<li><a href="problems.html">Problems</a></li>
+</ul><h2>Reference</h2><ul>
+<li><a href="rec.1.html">rec(1)</a></li>
+<li><a href="rec-config.5.html" aria-current="page">rec-config(5)</a><ul class="inner"><li><a href="#name">Name</a></li><li><a href="#description">Description</a></li><li><a href="#recording">Recording</a></li><li><a href="#disk-space">Disk space</a></li><li><a href="#sound">Sound</a></li><li><a href="#messages">Messages</a></li><li><a href="#selection">Selection</a></li><li><a href="#pressed-keys">Pressed keys</a></li><li><a href="#mouse-clicks">Mouse clicks</a></li><li><a href="#zoom">Zoom</a></li><li><a href="#drawing">Drawing</a></li><li><a href="#instant-replay">Instant replay</a></li><li><a href="#build-settings">Build settings</a></li><li><a href="#examples">Examples</a></li><li><a href="#see-also">See also</a></li></ul></li>
+<li><a href="internals.html">Internals</a></li></ul>
+</div></nav>
+<main id="text" class="man">
+<div class="manbar"><span>REC-CONFIG(5)</span><span>File Formats</span><span>REC-CONFIG(5)</span></div>
+<h2 id="name">Name</h2>
+<p>rec-config - settings of rec in config.h</p>
+<h2 id="description">Description</h2>
+<p><a href="rec.1.html"><b>rec</b>(1)</a>
+is customized by editing
+<i>config.h</i>
+in its source folder and installing again:</p>
+<pre><code>make install
+</code></pre>
+<p>The first build creates
+<i>config.h</i>
+as a copy of
+<i>config.def.h</i>,
+which holds the defaults.
+Only
+<i>config.h</i>
+is yours: updates never change it.
+When an update adds a setting, the build stops and names the missing one.
+Copy its line from
+<i>config.def.h</i>.</p>
+<p>The file is C.
+Text goes in quotes, every line ends with a semicolon, and a list ends with
+<b>NULL</b>.
+Yes or no settings are 1 or 0.
+Colors are written as
+<b>"#rrggbb"</b>
+or as an X color name.</p>
+<h2 id="recording">Recording</h2>
+<dl>
+<dt id="outdir"><b>outdir</b> = "~/videos"</dt><dd>
+<p>Folder for finished files.
+It is created when needed.
+<b>~</b>
+at the start is your home folder.</p>
+</dd>
+<dt id="nameformat"><b>nameformat</b> = "rec_%Y-%m-%d_%H%M%S"</dt><dd>
+<p>File name without its ending, in the format of
+<b>strftime</b>(3).</p>
+</dd>
+<dt id="container"><b>container</b> = "mp4"</dt><dd>
+<p>File type of videos,
+<b>"mp4"</b> or <b>"mkv"</b>.
+Both stay playable if the computer crashes while recording.
+More programs open mp4.</p>
+</dd>
+<dt id="soundtype"><b>soundtype</b> = "mp3"</dt><dd>
+<p>File type of
+<b>rec sound</b>.
+Only mp3 works.</p>
+</dd>
+<dt id="framerate"><b>framerate</b> = "60"</dt><dd>
+<p>Highest number of frames per second.</p>
+</dd>
+<dt id="quality"><b>quality</b> = "very_high"</dt><dd>
+<p>One of
+<b>"medium"</b>, <b>"high"</b>, <b>"very_high"</b> and <b>"ultra"</b>.
+Higher makes larger files.</p>
+</dd>
+<dt id="cursor"><b>cursor</b> = "yes"</dt><dd>
+<p>Show the pointer in the video.
+Set it to
+<b>"no"</b>
+to hide it.</p>
+</dd>
+<dt id="popups"><b>popups</b> = 1</dt><dd>
+<p>Include menus and dialogs of a recorded window.
+With 0, pressed keys, click rings and drawings are also missing from window recordings.</p>
+</dd>
+<dt id="keepawake"><b>keepawake</b> = 1</dt><dd>
+<p>Keep the screen from turning off or locking by itself while recording.</p>
+</dd>
+<dt id="extraargs"><b>extraargs</b> = { NULL }</dt><dd>
+<p>More options for the recorder, each word in its own quotes.
+They are listed in
+<i>recorder/gpu-screen-recorder.1</i>.
+They are not used by
+<b>rec sound</b>.
+See
+<b>EXAMPLES</b>
+for encoding without a graphics card.</p>
+</dd>
+<dt id="recorder"><b>recorder</b> = LIBDIR "/gpu-screen-recorder"</dt><dd>
+<p>The recorder program.
+There is normally no reason to change it.</p>
+</dd></dl>
+<h2 id="disk-space">Disk space</h2>
+<p>Both are in MB, and 0 turns them off.</p>
+<dl>
+<dt id="diskwarn"><b>diskwarn</b> = 2000</dt><dd>
+<p>Warn when less than this is free.</p>
+</dd>
+<dt id="diskstop"><b>diskstop</b> = 500</dt><dd>
+<p>Stop and save when less than this is free, and refuse to start.</p>
+</dd></dl>
+<h2 id="sound">Sound</h2>
+<dl>
+<dt id="audio"><b>audio</b> = { "volume:100:default_output|volume:100:mic:default_input", NULL }</dt><dd>
+<p>What is heard in the recording.
+Each entry in the list becomes its own track in the video.
+Sources joined with
+<b>|</b>
+are mixed into one track.
+Most players play only the first track.</p>
+<p>A source is one of:</p>
+<dl>
+<dt><b>default_output</b></dt><dd>
+<p>everything you hear</p>
+</dd>
+<dt><b>default_input</b></dt><dd>
+<p>the default microphone</p>
+</dd>
+<dt><b>device:</b><i>name</i></dt><dd>
+<p>one device</p>
+</dd>
+<dt><b>app:</b><i>name</i></dt><dd>
+<p>one program</p>
+</dd>
+<dt><b>app-inverse:</b><i>name</i></dt><dd>
+<p>everything except one program</p>
+</dd></dl>
+<p>Two words can come before a source.
+<b>volume:</b><i>N</i><b>:</b>
+sets its volume in percent, from 0 to 1000.
+<b>mic:</b>
+marks the source that
+<b>rec mic</b>
+turns on and off.
+A source without
+<b>mic:</b>
+is always recorded.</p>
+<p>Lower the numbers if a loud mix sounds distorted, or raise the microphone if your voice is too quiet.
+<b>rec app</b>
+puts the chosen program in the place of
+<b>default_output</b>.</p>
+<p>To list the names of your devices, run
+<b>~/.local/lib/rec/gpu-screen-recorder --list-audio-devices</b></p>
+</dd>
+<dt id="appmenu"><b>appmenu</b> = { "dmenu", "-l", "8", "-p", "sound from", NULL }</dt><dd>
+<p>The menu of
+<b>rec app</b>.
+Any program works that reads lines and prints the chosen one.</p>
+</dd></dl>
+<h2 id="messages">Messages</h2>
+<dl>
+<dt id="notifycmd"><b>notifycmd</b> = { "notify-send", "-a", "rec", "-u", "low", NULL }</dt><dd>
+<p>The command that shows messages.
+<b>{ NULL }</b>
+turns off every message, the menu of saved files and the wait before a recording.</p>
+</dd>
+<dt id="starttext"><b>starttext</b> = "super + ctrl + s to stop"</dt><dd>
+<p>Text of the start message.
+Change it when you change the stop shortcut.</p>
+</dd>
+<dt id="startdelay"><b>startdelay</b> = 1000</dt><dd>
+<p>How long the start message is shown, in milliseconds.
+With 0 there is no message and recording starts at once.</p>
+</dd>
+<dt id="fadedelay"><b>fadedelay</b> = 300</dt><dd>
+<p>How long to wait after that, in milliseconds, so the message has time to fade out.</p>
+</dd>
+<dt id="menudelay"><b>menudelay</b> = 10000</dt><dd>
+<p>How long the message of a saved file stays, in milliseconds.</p>
+</dd>
+<dt id="actions"><b>actions</b></dt><dd>
+<p>The menu of a saved file.
+Each entry is a label and a shell command:</p>
+<pre><code>{ "play", "exec mpv --force-window \"$1\"" },
+</code></pre>
+<p><b>$1</b>
+is the file and
+<b>$REC</b>
+is the path of
+<b>rec</b>
+itself.
+The last entry must be
+<b>{ NULL, NULL }</b>.</p>
+<p>The defaults use
+<b>mpv</b>, <b>ffmpeg</b>, <b>xclip</b>, <b>st</b>, <b>nnn</b> and <b>gio</b>.
+Replace
+<b>st -e nnn</b>
+with your own terminal and file manager.</p>
+<p>Three jobs are done by the included script
+<b>LIBDIR "/share"</b>:</p>
+<dl>
+<dt><b>share trim FILE</b></dt><dd>
+<p>trim in mpv</p>
+</dd>
+<dt><b>share small 10 FILE</b></dt><dd>
+<p>make a copy under 10 MB</p>
+</dd>
+<dt><b>share gif 12 640 FILE</b></dt><dd>
+<p>make a gif with 12 frames per second, up to 640 pixels wide</p>
+</dd></dl>
+</dd></dl>
+<h2 id="selection">Selection</h2>
+<dl>
+<dt id="bordercolor"><b>bordercolor</b> = "#e06c75"</dt><dd>
+<p>Color of the frame while selecting.</p>
+</dd>
+<dt id="borderwidth"><b>borderwidth</b> = 2</dt><dd>
+<p>Width of the frame in pixels.</p>
+</dd>
+<dt id="mindrag"><b>mindrag</b> = 8</dt><dd>
+<p>A drag of at most this many pixels counts as a click.</p>
+</dd></dl>
+<h2 id="pressed-keys">Pressed keys</h2>
+<dl>
+<dt id="keyfont"><b>keyfont</b> = "sans bold 20"</dt><dd>
+<p>Font and size, as a Pango font name.</p>
+</dd>
+<dt id="keyfg"><b>keyfg</b> = "#ffffff"</dt><dd>
+<p>Text color.</p>
+</dd>
+<dt id="keybg"><b>keybg</b> = "#1e1e2e"</dt><dd>
+<p>Background color.</p>
+</dd>
+<dt id="keypad"><b>keypad</b> = 16</dt><dd>
+<p>Space around the text in pixels.</p>
+</dd>
+<dt id="keymargin"><b>keymargin</b> = 40</dt><dd>
+<p>Distance from the bottom of the recorded area in pixels.</p>
+</dd>
+<dt id="keytime"><b>keytime</b> = 2000</dt><dd>
+<p>How long keys stay after the last one, in milliseconds.</p>
+</dd></dl>
+<h2 id="mouse-clicks">Mouse clicks</h2>
+<dl>
+<dt id="clickcolors"><b>clickcolors</b> = { "#f9e2af", "#a6e3a1", "#89b4fa" }</dt><dd>
+<p>Colors for the left, middle and right button.
+This list has no
+<b>NULL</b>.</p>
+</dd>
+<dt id="clicksize"><b>clicksize</b> = 48</dt><dd>
+<p>Size of the ring in pixels.</p>
+</dd>
+<dt id="clickwidth"><b>clickwidth</b> = 3</dt><dd>
+<p>Line width in pixels.
+It is twice as wide at first.</p>
+</dd>
+<dt id="clicktime"><b>clicktime</b> = 400</dt><dd>
+<p>How long the ring stays, in milliseconds.</p>
+</dd></dl>
+<h2 id="zoom">Zoom</h2>
+<dl>
+<dt id="zoomlevel"><b>zoomlevel</b> = "2"</dt><dd>
+<p>How close it gets, from 1 to 10.
+Text gets softer at higher levels, because the video cannot show more detail than the screen has.</p>
+</dd>
+<dt id="zoomtime"><b>zoomtime</b> = "500"</dt><dd>
+<p>How long the movement takes in milliseconds, from 50 to 5000.</p>
+</dd></dl>
+<h2 id="drawing">Drawing</h2>
+<dl>
+<dt id="drawcolor"><b>drawcolor</b> = "#f38ba8"</dt><dd>
+<p>Color of the lines.</p>
+</dd>
+<dt id="drawwidth"><b>drawwidth</b> = 5</dt><dd>
+<p>Line width in pixels.
+Arrow heads grow with it.</p>
+</dd></dl>
+<h2 id="instant-replay">Instant replay</h2>
+<dl>
+<dt id="replaytime"><b>replaytime</b> = "30"</dt><dd>
+<p>How many seconds are kept, from 2 to 86400.
+Longer uses more memory.</p>
+</dd>
+<dt id="replayformat"><b>replayformat</b> = "replay_%Y-%m-%d_%H%M%S"</dt><dd>
+<p>File name of saved replays, like
+<b>nameformat</b>.</p>
+</dd>
+<dt id="replaytext"><b>replaytext</b> = "super + ctrl + v saves the last 30 seconds"</dt><dd>
+<p>Text of the message when the replay is turned on.
+Change it together with
+<b>replaytime</b>.</p>
+</dd></dl>
+<h2 id="build-settings">Build settings</h2>
+<p>These are in
+<i>config.mk</i>.</p>
+<dl>
+<dt id="prefix"><b>PREFIX</b> = $(HOME)/.local</dt><dd>
+<p>Where everything is installed.</p>
+</dd>
+<dt id="helperdir"><b>HELPERDIR</b> = /usr/local/bin</dt><dd>
+<p>Where
+<b>make helper</b>
+puts the program that is allowed to read the screen.</p>
+</dd></dl>
+<h2 id="examples">Examples</h2>
+<p>Smaller files with 30 frames per second:</p>
+<pre><code>static const char *framerate = "30";
+static const char *quality   = "high";
+</code></pre>
+<p>Encode on the processor when the graphics card cannot:</p>
+<pre><code>static const char *extraargs[] = { "-fallback-cpu-encoding", "yes", NULL };
+</code></pre>
+<p>Put your voice in a track of its own:</p>
+<pre><code>static const char *audio[] = {
+    "default_output",
+    "mic:default_input",
+    NULL
+};
+</code></pre>
+<p>Use rofi to choose the app:</p>
+<pre><code>static const char *appmenu[] = { "rofi", "-dmenu", "-p", "sound from", NULL };
+</code></pre>
+<p>Add an action that uploads the file with your own script:</p>
+<pre><code>{ "upload", "exec upload \"$1\"" },
+</code></pre>
+<h2 id="see-also">See also</h2>
+<p><a href="rec.1.html"><b>rec</b>(1)</a>,
+<b>strftime</b>(3)</p>
+<div class="manbar foot"><span>rec 0.1</span><span>December 2026</span><span>REC-CONFIG(5)</span></div>
+<footer class="turn"><a class="previous" href="rec.1.html"><span>Previous</span>rec(1)</a><a class="next" href="internals.html"><span>Next</span>Internals</a></footer>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#name">Name</a></li><li><a href="#description">Description</a></li><li><a href="#recording">Recording</a></li><li><a href="#disk-space">Disk space</a></li><li><a href="#sound">Sound</a></li><li><a href="#messages">Messages</a></li><li><a href="#selection">Selection</a></li><li><a href="#pressed-keys">Pressed keys</a></li><li><a href="#mouse-clicks">Mouse clicks</a></li><li><a href="#zoom">Zoom</a></li><li><a href="#drawing">Drawing</a></li><li><a href="#instant-replay">Instant replay</a></li><li><a href="#build-settings">Build settings</a></li><li><a href="#examples">Examples</a></li><li><a href="#see-also">See also</a></li></ul></aside>
+</div>
+<div class="shade"></div>
+</body>
+</html>
