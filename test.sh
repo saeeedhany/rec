@@ -1,4 +1,9 @@
 #!/bin/sh
+missing=
+for tool in Xvfb xdotool xterm xwininfo xprop xset python3; do
+	command -v "$tool" >/dev/null || missing="$missing $tool"
+done
+[ -z "$missing" ] || { echo "the tests need:$missing" >&2; exit 1; }
 src=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 fails=0
@@ -296,6 +301,10 @@ check "the drawing stays and clicks work again" 'kill -0 $dp && ringed'
 "$bin" clicks 2>/dev/null; wait $cp
 hold; sleep 0.1; xdotool keyup d; wait_for "! kill -0 $dp"
 check "a quick tap clears the drawing" '! kill -0 $dp 2>/dev/null && ! xwininfo -name rec-draw >/dev/null 2>&1'
+"$bin" select 2>/dev/null & sp=$!; sleep 0.4; hold; dp=$!; sleep 0.3; xdotool key Escape; wait $sp
+wait_for "xwininfo -name rec-draw 2>/dev/null | grep -q IsViewable"; line 1 100 100 200 150
+check "drawing waits until the pointer is free" '[ -n "$(drawn)" ]'
+xdotool keyup d; hold; sleep 0.1; xdotool keyup d; wait_for "! kill -0 $dp 2>/dev/null"
 begin full; wait_for "test -e $T/run/rec.state"; hold; dp=$!; wait_for "xwininfo -name rec-draw | grep -q IsViewable"; line 1 100 100 200 150; xdotool keyup d; sleep 0.7
 check "the drawing stays while recording" 'kill -0 $dp'
 finish; wait_for "! kill -0 $dp"

@@ -741,7 +741,7 @@ drawscreen(void)
 	char what[128];
 	long since = 0, painted = 0;
 	size_t i, part = 0;
-	int key = 0, drawing = 0, button = 0, used = 0, seen = 0, changed = 0, finish, undo;
+	int key = 0, drawing = 0, waiting = 0, button = 0, used = 0, seen = 0, changed = 0, finish, undo;
 
 	if (!XMatchVisualInfo(dpy, DefaultScreen(dpy), 32, TrueColor, &vi))
 		return 1;
@@ -768,7 +768,11 @@ drawscreen(void)
 	for (;;) {
 		if (pressed) {
 			pressed = 0;
-			if (!drawing && (key = heldkey()) && XGrabPointer(dpy, root, False, ButtonPressMask | ButtonReleaseMask | PointerMotionMask,
+			waiting = !drawing && (key = heldkey());
+		}
+		if (waiting) {
+			waiting = isdown(key);
+			if (waiting && XGrabPointer(dpy, root, False, ButtonPressMask | ButtonReleaseMask | PointerMotionMask,
 			    GrabModeAsync, GrabModeAsync, None, cross, CurrentTime) == GrabSuccess) {
 				recorded(what, sizeof(what), &owner);
 				attach(owner);
@@ -779,12 +783,12 @@ drawscreen(void)
 				XShapeCombineShape(dpy, win, ShapeBounding, 0, 0, kept, ShapeBounding, ShapeSet);
 				XSetSelectionOwner(dpy, busy, win, CurrentTime);
 				drawing = 1;
-				used = 0;
+				waiting = used = 0;
 				since = now();
 			}
-			if (!drawing && !nstrokes)
-				return 0;
 		}
+		if (!drawing && !waiting && !nstrokes)
+			return 0;
 		finish = undo = 0;
 		while (XPending(dpy) && !finish) {
 			XNextEvent(dpy, &ev);
@@ -876,7 +880,7 @@ drawscreen(void)
 		}
 		XFlush(dpy);
 		if (!XPending(dpy) && !pressed)
-			ppoll(&fd, 1, drawing ? &tick : &watch, &none);
+			ppoll(&fd, 1, drawing || waiting ? &tick : &watch, &none);
 	}
 }
 
