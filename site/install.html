@@ -36,7 +36,9 @@
 <p>Run <code>make deps</code> in the source folder. It lists everything that is missing. Install the development packages for those names and run it again until it prints nothing.</p>
 <h3>Programs for the extras</h3>
 <p>The menu of a saved recording uses mpv, ffmpeg, xclip, st, nnn and gio. The list of <code>rec app</code> uses dmenu. All of them are optional and <a href="rec-config.5.html#messages">can be replaced</a>. Recording works without them.</p>
-<p>On Fedora, trimming and smaller copies need the full <code>ffmpeg</code> package from RPM Fusion, because <code>ffmpeg-free</code> cannot write H.264.</p>
+<p>On Fedora, trimming and smaller copies need the full <code>ffmpeg</code> package from RPM Fusion, because <code>ffmpeg-free</code> cannot write H.264. This replaces it:</p>
+<pre><code>sudo dnf install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+sudo dnf install --allowerasing ffmpeg</code></pre>
 
 <h2>Build and install</h2>
 <pre><code>git clone https://github.com/saeeedhany/rec
