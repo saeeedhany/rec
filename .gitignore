@@ -2,3 +2,4 @@
 /rec-keys
 config.h
 build/
+/.flags

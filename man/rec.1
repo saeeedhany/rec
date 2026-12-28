@@ -1,0 +1,404 @@
+.TH REC 1 "December 2026" "rec 0.1" "User Commands"
+.SH NAME
+rec \- record the screen with one key press
+.SH SYNOPSIS
+.B rec
+.RB [ \-t
+.IR time ]
+.BR select | area | full | last | sound
+.br
+.B rec stop
+.br
+.B rec pause
+.br
+.B rec mic
+.br
+.B rec app
+.br
+.B rec keys
+.br
+.B rec clicks
+.br
+.B rec zoom
+.br
+.B rec draw
+.br
+.B rec replay
+.br
+.B rec save
+.br
+.B rec menu
+.I file
+.br
+.B rec \-v
+.SH DESCRIPTION
+.B rec
+records the screen, a window, a region or only sound on Linux with X11.
+It has no window of its own.
+Every action is one short command, meant to be bound to a key in a program such as
+.BR sxhkd (1)
+or in the settings of a window manager.
+.PP
+A recording starts with one of the target commands and ends with
+.BR "rec stop" .
+The finished file is saved in
+.I ~/videos
+and a notification offers to play, trim or share it.
+.PP
+All settings are compiled in from
+.IR config.h ,
+which is described in
+.BR rec\-config (5).
+.SH TARGETS
+These commands choose what to record and start.
+Only one recording runs at a time.
+Running any of them during a recording stops it and saves it, so one key can both start and stop.
+.TP
+.B rec select
+The pointer becomes a crosshair.
+Drag with the left button to record that region, or click a window to record only that window.
+Escape or a right click cancels.
+.IP
+A recorded window can be moved or covered by others, and the video still shows only that window.
+Its menus and dialogs are included.
+.TP
+.B rec area
+Click a window to record the part of the screen it covers at that moment.
+Unlike a recorded window, the area stays in place, and anything that passes over it is in the video.
+.TP
+.B rec full
+Record the whole monitor that the pointer is on.
+.TP
+.B rec last
+Record the last target again, without choosing it.
+This works for regions, windows, areas, monitors and sound.
+If the window has been closed, a message says so and nothing starts.
+The last target is forgotten at logout.
+.TP
+.B rec sound
+Record only sound, to an mp3 file.
+.SH CONTROL
+.TP
+.B rec stop
+Stop and save.
+During the short wait before a recording starts, this cancels it and no file is made.
+.TP
+.B rec pause
+Pause, or resume when paused.
+The paused time is not in the video.
+.SH SOUND
+.TP
+.B rec mic
+Turn the microphone on or off.
+It can be switched before or during a recording and in the replay.
+The microphone is off after login, and it is only open while it is on.
+.TP
+.B rec app
+Show a list of the programs that are playing sound and choose one.
+The next recordings contain only the sound of that program, plus the microphone if it is on.
+Choose
+.B all sound
+to go back.
+.IP
+The choice is kept by name until logout, so the program can be closed and opened again, even during a recording.
+A name can also be typed for a program that is not playing yet.
+If it never plays, the recording has no sound from it.
+Changing the choice during a recording takes effect in the next one.
+This needs PipeWire.
+.SH ON SCREEN
+These work in every mode with a picture, and also when nothing is recording, except for
+.BR "rec zoom" .
+In a recorded window they appear only when
+.B popups
+is 1, which is the default.
+.TP
+.B rec keys
+Show the keys that are pressed at the bottom of the recorded area, or hide them again.
+Repeated keys are counted, and typed text is joined into words.
+.IP
+Everything typed is visible while this is on, passwords included.
+Keys pressed while another program has locked the keyboard, such as a screen locker, are not shown.
+.TP
+.B rec clicks
+Show a ring around the pointer at every mouse click, or turn it off again.
+The ring is thick at first, follows a drag, and has its own color for the left, middle and right button.
+.TP
+.B rec zoom
+Zoom in on the pointer while the key that started the command is held, and back out when it is released.
+Only the video zooms, not the screen.
+The picture stays still for small movements of the pointer and follows larger ones.
+.IP
+The command must be started from a key.
+Without a held key it ends at once.
+When nothing is recording it does nothing.
+.TP
+.B rec draw
+Draw on the screen while the key that started the command is held:
+.RS
+.TP 24
+drag left
+draw freehand
+.TP 24
+shift and drag left
+draw a circle or an oval
+.TP 24
+drag right
+draw an arrow
+.TP 24
+alt and drag left
+draw an arrow too
+.TP 24
+click right
+remove the last thing drawn, and again for the one before
+.RE
+.IP
+When the key is released the drawing stays and the mouse works normally again.
+Hold the key again to add to it.
+Tap the key quickly, for less than 0.3 seconds, to clear everything.
+The drawing also clears when the recording ends.
+.IP
+While the key is held, clicks do not reach other programs and the rings of
+.B rec clicks
+are hidden.
+If another program has taken the pointer, such as an open menu, drawing begins when it lets go.
+.SH INSTANT REPLAY
+.TP
+.B rec replay
+Keep the last 30 seconds of the monitor that the pointer is on in memory, or turn this off again.
+Nothing is written to disk until
+.BR "rec save" .
+Normal recordings work at the same time.
+It is off after login.
+.TP
+.B rec save
+Save what the replay holds to a file.
+The replay keeps running.
+.SH FILES AND SHARING
+.TP
+.BI "rec menu " file
+Show the menu of a saved recording for any older file.
+.PP
+The notification of a saved recording has these choices.
+How to open them depends on the notification program.
+In
+.BR dunst (1)
+it is a middle click, and it needs a working
+.B dmenu
+setting.
+.TP
+.B play
+Open the file in
+.BR mpv (1).
+.TP
+.B copy file
+Put the file on the clipboard, to paste it into a chat or a file manager.
+.TP
+.B trim
+Open the video in
+.BR mpv (1).
+Go to the first moment to keep and press
+.BR i ,
+go to the last one and press
+.BR o ,
+then press enter to save or
+.B q
+to cancel.
+.TP
+.B fit in 10 MB
+Make a smaller mp4 copy for programs with a size limit.
+Long recordings are made smaller in height too, down to 480 lines.
+If it still cannot fit in a watchable quality, a message says to trim it first.
+.TP
+.B gif
+Make a gif with 12 frames per second, up to 640 pixels wide.
+The recording can be at most one minute long.
+.TP
+.B open folder
+Open the folder in a terminal file manager.
+.TP
+.B trash
+Move the file to the trash.
+.PP
+Trim, fit in 10 MB and gif write a new file next to the original with
+.BR _trim ", " _small
+or the ending
+.B .gif
+in its name.
+The original is never changed.
+When the new file is ready, it gets the same menu.
+.SH OPTIONS
+.TP
+.BI \-t " time"
+Stop and save by itself after this time.
+The time is a whole number of seconds, or one that ends in
+.BR s ", " m " or " h ,
+such as
+.BR 90 ", " 90s ", " 10m " or " 1h .
+Paused time does not count.
+The option comes before the target.
+.TP
+.B \-v
+Print the version.
+.SH BEHAVIOR
+.SS Starting
+A notification says how to stop, and recording waits about 1.3 seconds until it is gone, so it is not in the video.
+It also says when the microphone is on, when the sound comes from one app, when a time limit is set and when the disk is nearly full.
+.SS File names
+Recordings are named
+.IR rec_YEAR\-MONTH\-DAY_TIME.mp4 ,
+and replays
+.IR replay_YEAR\-MONTH\-DAY_TIME.mp4 .
+If the name is taken, a number is added.
+Nothing is ever overwritten.
+.SS Low disk space
+Free space is checked every two seconds.
+Below 2000 MB a warning appears once.
+Below 500 MB the recording stops and is saved, and a new one does not start.
+The replay does not check.
+.SS Screen sleep
+The screen does not turn off or lock by itself while a picture is recorded.
+Pausing gives the normal timer back, and so does stopping.
+.SS Resizing
+If a recorded window is resized, the video keeps its size and the picture is scaled to fit.
+.SH EXIT STATUS
+.TP
+.B 0
+The command worked, or the selection was cancelled.
+.TP
+.B 1
+It failed, or there was nothing to act on, such as
+.B rec stop
+without a recording.
+.TP
+.B 2
+The command line was wrong.
+.PP
+A target command runs until the recording is saved and its menu is closed.
+If something is chosen in the menu, the exit status is that of the chosen action.
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+The X server to record.
+.TP
+.B HOME
+Replaces
+.B ~
+in the output folder.
+.TP
+.B XDG_RUNTIME_DIR
+Where the state files are kept.
+It must be set, which a normal login does.
+.SH FILES
+Files in
+.B $XDG_RUNTIME_DIR
+disappear at logout.
+.TP
+.I ~/videos
+Finished recordings.
+.TP
+.I ~/.local/lib/rec
+The recorder and helper programs.
+The folder is different if
+.B PREFIX
+was changed.
+.TP
+.I /usr/local/bin/gsr\-kms\-server
+The helper that is allowed to read the screen.
+Regions, areas, full monitors and the replay need it.
+Windows and sound do not.
+.TP
+.I $XDG_RUNTIME_DIR/rec.state
+What is going on, as one line, for status bars.
+It is
+.BI "running " "pid start"
+with the start in seconds since 1970, or
+.BI "paused " "pid seconds"
+with the time recorded so far.
+The file does not exist when nothing is recording.
+.TP
+.I $XDG_RUNTIME_DIR/rec.last
+The last target.
+.TP
+.I $XDG_RUNTIME_DIR/rec.mic
+Exists while the microphone is on.
+.TP
+.I $XDG_RUNTIME_DIR/rec.app
+The name of the chosen app.
+.TP
+.I $XDG_RUNTIME_DIR/rec.log
+Messages of the recorder from the last recording.
+Look here first when something fails.
+.TP
+.I $XDG_RUNTIME_DIR/rec.replay.*
+The same files for the replay.
+.TP
+.I $XDG_RUNTIME_DIR/rec*.lock
+Locks that hold the process id of the running command.
+.SH EXAMPLES
+Record a window or region for ten minutes at most:
+.PP
+.EX
+    rec \-t 10m select
+.EE
+.PP
+Bind the most used commands in
+.BR sxhkd (1):
+.PP
+.EX
+    super + shift + r
+        rec select
+
+    super + ctrl + s
+        rec stop
+
+    super + ctrl + d
+        rec draw
+.EE
+.PP
+Print the recording time for a status bar:
+.PP
+.EX
+    #!/bin/sh
+    read \-r mode pid value 2>/dev/null < "$XDG_RUNTIME_DIR/rec.state" || exit
+    [ "$mode" = running ] && value=$(($(date +%s) \- value))
+    printf 'REC %d:%02d\en' $((value / 60)) $((value % 60))
+.EE
+.PP
+Trim an older recording:
+.PP
+.EX
+    rec menu ~/videos/rec_2026\-12\-28_101200.mp4
+.EE
+.SH LIMITS
+.B rec
+works on X11 only, not on Wayland.
+.PP
+The part of a menu or dialog that hangs outside a recorded window is cut off.
+Use
+.B rec area
+or
+.B rec select
+to include it.
+.PP
+Very small targets are padded to the smallest size the video encoder accepts.
+.PP
+Drawings stay in place on the screen when a recorded window moves.
+.PP
+SoX also installs a command called
+.BR rec .
+If both are installed, the first one in
+.B PATH
+runs.
+.SH SEE ALSO
+.BR rec\-config (5),
+.BR sxhkd (1),
+.BR dunst (1),
+.BR dmenu (1),
+.BR mpv (1)
+.PP
+The full documentation is at
+.IR https://rec.saeed.cool .
+.SH AUTHORS
+Saeed Hany.
+The recording itself is done by a fork of gpu\-screen\-recorder by dec05eba.
+Licensed under the GNU GPL version 3.
