@@ -215,6 +215,12 @@ case $library in
             echo "warning: the vulkan headers are too old for av1 vulkan encoding" >&2
         fi
 
+        vulkan=--enable-vulkan
+        if ! pkg-config --atleast-version=1.3.277 vulkan; then
+            vulkan=--disable-vulkan
+            echo "warning: the vulkan headers are too old, building without vulkan encoding" >&2
+        fi
+
         if [ "$decoding" = true ]; then
             encoders=$encoders,libx265,libsvtav1,libvpx_vp8,libvpx_vp9,mjpeg
             filters=$filters,buffer,buffersink,hwupload,scale_vaapi,volume
@@ -226,6 +232,9 @@ case $library in
         # (LOCAL_ALIGNED_32), which randomly crashes the avx2 vp9 decoder depending on the stack alignment at startup.
         set -- --cc="$CC" \
             --pkg-config-flags=--static \
+            --extra-cflags="-I$deps_prefix/include" \
+            --extra-ldflags="-L$deps_prefix/lib" \
+            --extra-libs="-L$deps_prefix/lib" \
             --disable-debug \
             --disable-everything \
             --disable-autodetect \
@@ -248,7 +257,7 @@ case $library in
             --enable-nvenc \
             --enable-cuda \
             --enable-vaapi \
-            --enable-vulkan
+            $vulkan
 
         case $linking in
             static)
