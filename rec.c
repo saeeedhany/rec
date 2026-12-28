@@ -17,7 +17,9 @@
 #include <unistd.h>
 
 #include <X11/Xatom.h>
+#include <X11/XKBlib.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <X11/cursorfont.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/scrnsaver.h>
@@ -37,6 +39,8 @@ typedef struct {
 #define DISKCHECK 2
 #define MICON (SIGRTMIN + 7)
 #define MICOFF (SIGRTMIN + 8)
+#define ZOOMIN (SIGRTMIN + 9)
+#define ZOOMOUT (SIGRTMIN + 10)
 
 typedef struct {
 	int x, y, w, h;
@@ -823,6 +827,10 @@ command(const char **argv, const Target *t, int mic)
 		argv[n++] = quality;
 		argv[n++] = "-cursor";
 		argv[n++] = cursor;
+		argv[n++] = "-zoom";
+		argv[n++] = zoomlevel;
+		argv[n++] = "-zoom-time";
+		argv[n++] = zoomtime;
 	}
 	argv[n++] = "-c";
 	argv[n++] = t->sound ? soundtype : container;
@@ -867,6 +875,8 @@ launch(const char **argv, int out)
 	sigaddset(&early, SIGUSR2);
 	sigaddset(&early, MICON);
 	sigaddset(&early, MICOFF);
+	sigaddset(&early, ZOOMIN);
+	sigaddset(&early, ZOOMOUT);
 	sigprocmask(SIG_SETMASK, &early, NULL);
 	execvp(argv[0], (char **)argv);
 	fprintf(stderr, "error: cannot run %s: %s\n", argv[0], strerror(errno));
@@ -1053,6 +1063,79 @@ toggleshow(const char *what, const char *title, const char *body)
 	return 1;
 }
 
+static pid_t
+recording(void)
+{
+	pid_t pid = 0;
+	FILE *f = fopen(statepath, "r");
+
+	if (!f)
+		return 0;
+	if (fscanf(f, "%*s %d", &pid) != 1 || pid <= 0)
+		pid = 0;
+	fclose(f);
+	return pid;
+}
+
+static int
+held(const char *keys)
+{
+	KeySym sym;
+	int i;
+
+	for (i = 8; i < 256; i++) {
+		if (!(keys[i / 8] & (1 << i % 8)))
+			continue;
+		sym = XkbKeycodeToKeysym(dpy, i, 0, 0);
+		if (sym != NoSymbol && !IsModifierKey(sym))
+			return i;
+	}
+	return 0;
+}
+
+static int
+zoomsignal(const char *name, pid_t *pid, int sig)
+{
+	pid_t now;
+
+	setpaths(name);
+	now = recording();
+	if (sig == ZOOMIN)
+		*pid = now;
+	return *pid > 0 && *pid == now && !kill(now, sig);
+}
+
+static int
+zoom(void)
+{
+	char keys[32];
+	pid_t owner, pid, replay;
+	int key, sig, on;
+
+	setpaths("rec.zoom");
+	if (lock(&owner) < 0)
+		return 0;
+	sigprocmask(SIG_BLOCK, &sigs, NULL);
+	opendisplay();
+	XQueryKeymap(dpy, keys);
+	key = held(keys);
+	on = zoomsignal("rec", &pid, ZOOMIN);
+	on |= zoomsignal("rec.replay", &replay, ZOOMIN);
+	if (!on) {
+		fputs("rec: nothing is recording\n", stderr);
+		return 1;
+	}
+	while (key && keys[key / 8] & (1 << key % 8)) {
+		sig = nextsignal(0.01);
+		if (sig == SIGINT || sig == SIGTERM || sig == SIGHUP)
+			break;
+		XQueryKeymap(dpy, keys);
+	}
+	zoomsignal("rec", &pid, ZOOMOUT);
+	zoomsignal("rec.replay", &replay, ZOOMOUT);
+	return 0;
+}
+
 static int
 savereplay(void)
 {
@@ -1205,6 +1288,8 @@ main(int argc, char *argv[])
 			return savereplay();
 		if (!strcmp(argv[1], "keys"))
 			return toggleshow("keys", "pressed keys", "passwords you type are visible too");
+		if (!strcmp(argv[1], "zoom"))
+			return zoom();
 		if (!strcmp(argv[1], "clicks"))
 			return toggleshow("clicks", "mouse clicks", "");
 		for (i = 0; i < LEN(modes); i++)
@@ -1212,7 +1297,7 @@ main(int argc, char *argv[])
 				return start(&modes[i]);
 	}
 	fputs("usage: rec [-t time] select|area|full|last|sound\n"
-		"       rec mic|pause|stop|replay|save|keys|clicks|-v\n"
+		"       rec mic|pause|stop|replay|save|keys|clicks|zoom|-v\n"
 		"       rec menu file\n", stderr);
 	return 2;
 }

@@ -14,7 +14,7 @@ cat > "$tmp/lib/gpu-screen-recorder" <<'FAKE'
 if [ -z "$UNBLOCKED" ]; then
 	export UNBLOCKED=1
 	exec python3 -c 'import os, signal, sys
-signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1, signal.SIGUSR2, signal.SIGRTMIN + 7, signal.SIGRTMIN + 8})
+signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1, signal.SIGUSR2, signal.SIGRTMIN + 7, signal.SIGRTMIN + 8, signal.SIGRTMIN + 9, signal.SIGRTMIN + 10})
 os.execv(sys.argv[1], sys.argv[1:])' "$0" "$@"
 fi
 for last; do :; done
@@ -24,6 +24,8 @@ case "$*" in *" -r "*)
 	trap 'echo data > "$last/Replay_x.mp4"; echo "$last/Replay_x.mp4"' USR1
 	trap 'echo on >> "$T/rmic"' RTMIN+7
 	trap 'echo off >> "$T/rmic"' RTMIN+8
+	trap 'echo in >> "$T/rzoom"' RTMIN+9
+	trap 'echo out >> "$T/rzoom"' RTMIN+10
 	echo ready > "$T/rready"
 	while [ ! -e "$T/rfail" ]; do sleep 0.02; done
 	echo "gsr error: fake replay failure" >&2
@@ -38,6 +40,8 @@ trap 'echo data > "$last"; exit 0' INT
 trap 'echo paused >> "$T/pause"' USR2
 trap 'echo on >> "$T/mic"' RTMIN+7
 trap 'echo off >> "$T/mic"' RTMIN+8
+trap 'echo in >> "$T/zoom"' RTMIN+9
+trap 'echo out >> "$T/zoom"' RTMIN+10
 echo ready > "$T/ready"
 while :; do sleep 0.02; done
 FAKE
@@ -159,6 +163,17 @@ reset; rm -f "$T/mic"; begin full; wait_for "test -e $T/ready"; "$bin" mic 2>/de
 check "mic switches while recording" '[ "$(tr "\n" " " < "$T/mic")" = "off on off " ] && grep -q "microphone on in this recording" "$T/notes" && [ $code = 0 ]'
 reset; begin full; finish
 check "mic is off again" 'grep -q -- "-mic no -a" "$T/args" && ! grep -q microphone "$T/notes"'
+reset; "$bin" zoom 2>/dev/null; code=$?
+check "zoom when idle fails" '[ $code = 1 ]'
+begin full; wait_for "test -e $T/ready"; wait_for "test -e $T/run/rec.state"
+check "zoom settings reach the recorder" 'grep -q -- "-zoom 2 -zoom-time 500" "$T/args"'
+xdotool keydown super keydown z; "$bin" zoom & zp=$!; wait_for "grep -q in $T/zoom"; "$bin" zoom; sleep 0.3
+check "zoom stays while the key is held" '[ "$(cat "$T/zoom")" = in ] && kill -0 $zp'
+xdotool keyup z; wait $zp; code=$?; xdotool keyup super; wait_for "grep -q out $T/zoom"
+check "zoom ends when the key is released" '[ $code = 0 ] && [ "$(tr "\n" " " < "$T/zoom")" = "in out " ]'
+rm "$T/zoom"; xdotool keydown z; "$bin" zoom & zp=$!; wait_for "grep -q in $T/zoom"; kill $zp; wait $zp; xdotool keyup z; wait_for "grep -q out $T/zoom"
+check "stopping the zoom command zooms out" '[ "$(tr "\n" " " < "$T/zoom")" = "in out " ]'
+finish
 reset; "$bin" save 2>/dev/null
 check "save says when replay is off" 'grep -q "replay is off" "$T/notes"'
 "$bin" replay 2>/dev/null & rp=$!
@@ -168,6 +183,8 @@ check "replay keeps the last seconds of the full screen" 'grep -q -- "-w screen 
 check "saved replay is renamed and offered" '[ "$(ls "$T/home/videos" | grep -c "^replay_.*mp4$")" = 1 ] && grep -q "A 0=play.*replay saved" "$T/notes"'
 "$bin" mic 2>/dev/null; wait_for "grep -q on $T/rmic"; "$bin" mic 2>/dev/null; wait_for "grep -q off $T/rmic"
 check "mic switches in the replay" 'grep -q "microphone on in the replay" "$T/notes" && grep -q off "$T/rmic"'
+xdotool keydown z; "$bin" zoom & zp=$!; wait_for "grep -q in $T/rzoom"; xdotool keyup z; wait $zp; wait_for "grep -q out $T/rzoom"
+check "zoom works in the replay" '[ "$(tr "\n" " " < "$T/rzoom")" = "in out " ]'
 begin full; finish
 check "recording works while replay is on" '[ $code = 0 ] && kill -0 $rp && [ -e "$T/run/rec.replay.state" ]'
 "$bin" replay; wait $rp; code=$?
@@ -193,6 +210,29 @@ reset; "$bin" keys 2>/dev/null & kp=$!; wait_for "xwininfo -name rec-keys >/dev/
 xdotool key a; wait_for shown
 check "keys are shown when pressed" 'shown && grep -q "passwords you type" "$T/notes"'
 sleep 2.4; check "keys hide after a moment" '! shown'
+keysy() { xwininfo -name rec-keys | awk '/Absolute upper-left Y/{print $NF}'; }
+cat > "$T/claim.py" <<'FAKE'
+import ctypes, time
+x = ctypes.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = ctypes.c_void_p
+x.XInternAtom.restype = x.XDefaultRootWindow.restype = x.XCreateSimpleWindow.restype = ctypes.c_ulong
+x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+x.XDefaultRootWindow.argtypes = x.XFlush.argtypes = [ctypes.c_void_p]
+x.XCreateSimpleWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.c_int] * 5 + [ctypes.c_ulong] * 2
+x.XSetSelectionOwner.argtypes = [ctypes.c_void_p] + [ctypes.c_ulong] * 3
+d = x.XOpenDisplay(None)
+w = x.XCreateSimpleWindow(d, x.XDefaultRootWindow(d), 0, 0, 1, 1, 0, 0, 0)
+x.XSetSelectionOwner(d, x.XInternAtom(d, b"_REC_ZOOM", 0), w, 0)
+x.XFlush(d)
+time.sleep(30)
+FAKE
+xdotool key a; wait_for shown; y=$(keysy); python3 "$T/claim.py" & claim=$!
+wait_for '[ "$(keysy)" -ge 720 ]'
+check "the key display leaves the screen while zoomed" '[ "$(keysy)" = $((y + 720)) ]'
+xdotool key b; sleep 0.2
+check "new keys stay off the screen while zoomed" '[ "$(keysy)" = $((y + 720)) ]'
+kill -9 $claim; wait $claim 2>/dev/null; wait_for '[ "$(keysy)" -lt 720 ]'
+check "the key display comes back, even after a crash" '[ "$(keysy)" = $y ]'
 printf 'running %s 1\n' $$ > "$T/run/rec.state"; W=$win
 printf 'x\n%d\nx\n' "${W:-0}" > "$T/run/rec.last"; xdotool key a; wait_for shown
 check "keys belong to the recorded window" '[ -n "$W" ] && [ "$(($(xprop -name rec-keys WM_TRANSIENT_FOR | awk "{print \$NF}")))" = "$((W))" ]'

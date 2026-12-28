@@ -199,6 +199,12 @@ Frame rate (default: 60). For variable frame rate mode, this is maximum FPS.
 .BI \-popups " yes|no"
 Include menus, dialogs and other popups that belong to the window when recording a window (X11 only) (default: yes).
 .TP
+.BI \-zoom " level"
+How far SIGRTMIN+9 zooms in on the pointer, from 1 to 10 (default: 2). SIGRTMIN+10 zooms out.
+.TP
+.BI \-zoom\-time " ms"
+How long zooming takes in milliseconds, from 50 to 5000 (default: 500).
+.TP
 .BI \-mic " yes|no"
 Start with the sources marked with mic: on or off (default: yes). SIGRTMIN+7 turns them on and SIGRTMIN+8 turns them off while recording. The microphone is only open while it is on.
 .TP

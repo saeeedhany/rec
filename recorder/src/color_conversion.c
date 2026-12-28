@@ -1096,11 +1096,14 @@ void gsr_color_conversion_end_clip(gsr_color_conversion *self) {
 }
 
 static void gsr_color_conversion_apply_clip(gsr_color_conversion *self, bool chroma) {
-    if(!self->clip_enabled)
+    const bool zoomed = gsr_zoom_is_active(self->zoom);
+    if(!self->clip_enabled && !zoomed)
         return;
 
-    vec2i start = self->clip_pos;
-    vec2i end = { self->clip_pos.x + self->clip_size.x, self->clip_pos.y + self->clip_size.y };
+    const vec2i clip_pos = zoomed ? self->zoom->area_pos : self->clip_pos;
+    const vec2i clip_size = zoomed ? self->zoom->area_size : self->clip_size;
+    vec2i start = clip_pos;
+    vec2i end = { clip_pos.x + clip_size.x, clip_pos.y + clip_size.y };
     const gsr_destination_color color_format = self->params.destination_color;
     if(chroma && !destination_color_is_planar_yuv444(color_format) && !destination_color_is_semi_planar_yuv444(color_format)) {
         start = (vec2i){ start.x / 2, start.y / 2 };
@@ -1135,9 +1138,16 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
         self->params.egl->glActiveTexture(GL_TEXTURE0);
     }
 
+    vec2f position = { destination_pos.x, destination_pos.y };
+    if(gsr_zoom_is_active(self->zoom)) {
+        position = gsr_zoom_apply(self->zoom, destination_pos);
+        scale.x *= self->zoom->scale;
+        scale.y *= self->zoom->scale;
+    }
+
     const vec2f pos_norm = {
-        ((float)destination_pos.x / (dest_texture_size.x == 0 ? 1.0f : (float)dest_texture_size.x)) * 2.0f,
-        ((float)destination_pos.y / (dest_texture_size.y == 0 ? 1.0f : (float)dest_texture_size.y)) * 2.0f,
+        (position.x / (dest_texture_size.x == 0 ? 1.0f : (float)dest_texture_size.x)) * 2.0f,
+        (position.y / (dest_texture_size.y == 0 ? 1.0f : (float)dest_texture_size.y)) * 2.0f,
     };
 
     const vec2f size_norm = {
@@ -1324,6 +1334,8 @@ static void gsr_color_conversion_draw_graphics(gsr_color_conversion *self, unsig
         }
     }
 
+    if(!self->clip_enabled && gsr_zoom_is_active(self->zoom))
+        self->params.egl->glDisable(GL_SCISSOR_TEST);
     self->params.egl->glBindVertexArray(0);
     self->params.egl->glUseProgram(0);
     gsr_color_conversion_swizzle_reset(self, texture_target, source_color);

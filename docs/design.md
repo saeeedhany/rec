@@ -67,6 +67,14 @@ It draws an ordinary window over the recorded area, read from `rec.state` and `r
 
 The ring is a see through window that ignores input. Without a compositor it is cut to the shape of the ring instead. While a button is down it asks for the pointer position about 60 times a second, and otherwise it sleeps.
 
+## Zoom
+
+`rec zoom` takes `rec.zoom.lock`, so repeats of a held key do nothing. It finds the held key that is not a modifier, sends SIGRTMIN+9 to the recorder and to the replay, checks the key about 100 times a second, and sends SIGRTMIN+10 when it is released. It reads the process id again before the second signal, so it never signals a recorder that has ended.
+
+The recorder moves and scales everything it draws in one place, `gsr_color_conversion_draw_graphics`, so the picture, popups and pointer stay together. `zoom.c` only computes the level and position, with a spring that does not overshoot. The pointer can move inside the middle 30 percent of the picture before the picture follows.
+
+The key display must not zoom. In a recorded window it is a separate popup, so it is drawn without zoom. In a region or full screen it is already part of the screen picture. While zoomed, the recorder owns the X selection `_REC_ZOOM`, and `rec-keys` then moves its window down by one screen height. The recorder finds that window through the selection `_REC_KEYS` and draws it at its normal place. The X server drops a selection when its owner ends, so a crash brings the key display back.
+
 ## Disk space
 
 `rec` checks the free space of the output folder every two seconds while recording. Below `diskwarn` it warns once, and below `diskstop` it sends the usual stop signal, so the file is finished normally.

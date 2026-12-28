@@ -15,6 +15,7 @@ typedef struct {
     vec2i pos;
     vec2i size;
     bool has_alpha;
+    bool keep_unzoomed;
     bool unmapped;
     bool in_use;
 } gsr_popup;

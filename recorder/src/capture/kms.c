@@ -1,4 +1,5 @@
 #include "../../include/capture/kms.h"
+#include "../../include/capture/keys_overlay.h"
 #include "../../include/log.h"
 #include "../../include/utils.h"
 #include "../../include/color_conversion.h"
@@ -69,9 +70,12 @@ typedef struct {
     gsr_kms_response_item *drm_fd;
     vec2i output_size;
     vec2i target_pos;
+    gsr_keys_overlay keys_overlay;
 } gsr_capture_kms;
 
 static void gsr_capture_kms_stop(gsr_capture_kms *self) {
+    gsr_keys_overlay_deinit(&self->keys_overlay);
+
     if(self->input_texture_id) {
         self->params.egl->glDeleteTextures(1, &self->input_texture_id);
         self->input_texture_id = 0;
@@ -767,11 +771,26 @@ static int gsr_capture_kms_capture(gsr_capture *cap, gsr_capture_metadata *captu
         planes[j + 1] = plane;
     }
 
+    if(color_conversion->zoom && self->capture_size.x > 0 && self->capture_size.y > 0) {
+        const vec2d pointer = {
+            self->target_pos.x + (self->params.x11_cursor->position.x - self->capture_pos.x - self->params.region_position.x) * ((double)self->output_size.x / self->capture_size.x),
+            self->target_pos.y + (self->params.x11_cursor->position.y - self->capture_pos.y - self->params.region_position.y) * ((double)self->output_size.y / self->capture_size.y)
+        };
+        gsr_zoom_follow(color_conversion->zoom, pointer, self->target_pos, self->output_size);
+    }
+
     for(int i = 0; i < num_planes; ++i) {
         if(planes[i] == self->drm_fd)
             render_monitor_plane(self, color_conversion, capture_metadata);
         else
             render_drm_plane(self, color_conversion, capture_metadata, planes[i], self->target_pos, self->output_size, framebuffer_size);
+    }
+
+    if(color_conversion->zoom) {
+        if(!self->keys_overlay.display)
+            gsr_keys_overlay_init(&self->keys_overlay, self->params.egl, gsr_window_get_display(self->params.egl->window));
+        const vec2i screen_pos = { self->capture_pos.x + self->params.region_position.x, self->capture_pos.y + self->params.region_position.y };
+        gsr_keys_overlay_draw(&self->keys_overlay, color_conversion, screen_pos, self->capture_size, self->target_pos, self->output_size, capture_metadata->flip);
     }
 
     if(self->params.record_cursor) {

@@ -204,7 +204,7 @@ static void usage(void) {
            "[-q <quality>] [-r <replay_buffer_size_sec>] [-replay-storage ram|disk] [-restart-replay-on-save yes|no] "
            "[-k h264|hevc|av1|vp8|vp9|hevc_hdr|av1_hdr|hevc_10bit|av1_10bit] [-ac aac|opus|flac|mp3] [-ab <bitrate>] [-fm cfr|vfr|content] "
            "[-bm auto|qp|vbr|cbr] [-cr limited|full] [-pixfmt yuv420|yuv444] [-tune performance|quality] [-df yes|no] [-sc <script_path>] [-p <plugin_path>] "
-           "[-cursor yes|no] [-popups yes|no] [-mic yes|no] [-keyint <value>] [-encoder gpu|cpu] "
+           "[-cursor yes|no] [-popups yes|no] [-mic yes|no] [-zoom <level>] [-zoom-time <ms>] [-keyint <value>] [-encoder gpu|cpu] "
            "[-fallback-cpu-encoding yes|no] [-o <output_file>] [-ro <output_directory>] [-ffmpeg-opts <options>] [-ffmpeg-video-opts <options>] [-ffmpeg-audio-opts <options>] "
            " [--list-capture-options [card_path]] "
            "[--list-monitors] [--list-audio-devices] [--list-application-audio] [-write-first-frame-ts yes|no] [-low-power yes|no] "
@@ -269,6 +269,8 @@ static bool args_parser_set_values(args_parser *self) {
     self->settings.record_cursor = args_get_boolean_by_key(self->args, NUM_ARGS, "-cursor", true);
     self->settings.record_popups = args_get_boolean_by_key(self->args, NUM_ARGS, "-popups", true);
     self->settings.microphone = args_get_boolean_by_key(self->args, NUM_ARGS, "-mic", true);
+    self->settings.zoom_level = args_get_double_by_key(self->args, NUM_ARGS, "-zoom", 2.0);
+    self->settings.zoom_time_ms = args_get_double_by_key(self->args, NUM_ARGS, "-zoom-time", 500.0);
     self->settings.date_folders = args_get_boolean_by_key(self->args, NUM_ARGS, "-df", false);
     self->settings.restart_replay_on_save = args_get_boolean_by_key(self->args, NUM_ARGS, "-restart-replay-on-save", false);
     const bool overclock = args_get_boolean_by_key(self->args, NUM_ARGS, "-oc", false);
@@ -541,6 +543,8 @@ args_parse_result args_parser_parse(args_parser *self, int argc, char **argv, co
     self->args[arg_index++] = (Arg){ .key = "-cursor",                        .optional = true,  .list = false, .type = ARG_TYPE_BOOLEAN };
     self->args[arg_index++] = (Arg){ .key = "-popups",                        .optional = true,  .list = false, .type = ARG_TYPE_BOOLEAN };
     self->args[arg_index++] = (Arg){ .key = "-mic",                           .optional = true,  .list = false, .type = ARG_TYPE_BOOLEAN };
+    self->args[arg_index++] = (Arg){ .key = "-zoom",                          .optional = true,  .list = false, .type = ARG_TYPE_DOUBLE, .integer_value_min = 1, .integer_value_max = 10 };
+    self->args[arg_index++] = (Arg){ .key = "-zoom-time",                     .optional = true,  .list = false, .type = ARG_TYPE_DOUBLE, .integer_value_min = 50, .integer_value_max = 5000 };
     self->args[arg_index++] = (Arg){ .key = "-keyint",                        .optional = true,  .list = false, .type = ARG_TYPE_DOUBLE, .integer_value_min = 0, .integer_value_max = 500 };
     self->args[arg_index++] = (Arg){ .key = "-encoder",                       .optional = true,  .list = false, .type = ARG_TYPE_ENUM, .enum_values = video_encoder_enums, .num_enum_values = sizeof(video_encoder_enums)/sizeof(ArgEnum) };
     self->args[arg_index++] = (Arg){ .key = "-fallback-cpu-encoding",         .optional = true,  .list = false, .type = ARG_TYPE_BOOLEAN };

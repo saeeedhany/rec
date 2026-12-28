@@ -269,6 +269,14 @@ static int gsr_capture_xcomposite_capture(gsr_capture *cap, gsr_capture_metadata
     //self->params.egl->glFlush();
     //self->params.egl->glFinish();
 
+    if(color_conversion->zoom && self->texture_size.x > 0 && self->texture_size.y > 0) {
+        const vec2d pointer = {
+            target_pos.x + (self->params.cursor->position.x - self->window_pos.x) * ((double)output_size.x / self->texture_size.x),
+            target_pos.y + (self->params.cursor->position.y - self->window_pos.y) * ((double)output_size.y / self->texture_size.y)
+        };
+        gsr_zoom_follow(color_conversion->zoom, pointer, target_pos, output_size);
+    }
+
     const int border = self->window_texture.window_border;
     gsr_color_conversion_draw(color_conversion, window_texture_get_opengl_texture_id(&self->window_texture),
         target_pos, output_size,

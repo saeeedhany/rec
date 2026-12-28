@@ -4,6 +4,7 @@
 #include "shader.h"
 #include "defs.h"
 #include "vec2.h"
+#include "zoom.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -82,6 +83,7 @@ typedef struct {
     gsr_color_conversion_params params;
     float rgb_to_yuv_matrix[16];
     bool source_premultiplied;
+    gsr_zoom *zoom;
     bool clip_enabled;
     vec2i clip_pos;
     vec2i clip_size;

@@ -13,6 +13,7 @@ src = [
     'src/capture/nvfbc.c',
     'src/capture/xcomposite.c',
     'src/capture/popups.c',
+    'src/capture/keys_overlay.c',
     'src/capture/ximage.c',
     'src/capture/kms.c',
     'src/encoder/encoder.c',
@@ -61,6 +62,7 @@ src = [
     'src/args_parser.c',
     'src/defs.c',
     'src/plugins.c',
+    'src/zoom.c',
     'src/sound.c',
     'src/cli/main.c',
 ]

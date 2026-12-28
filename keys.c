@@ -10,6 +10,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/XInput2.h>
+#include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/shape.h>
 #include <cairo-xlib.h>
@@ -58,6 +59,8 @@ static Display *dpy;
 static Window root, win;
 static Item items[MAXITEMS];
 static int nitems;
+static int zoomed, posx, posy;
+static Window shownfor;
 
 static int
 ignoreerror(Display *d, XErrorEvent *e)
@@ -245,6 +248,30 @@ colour(cairo_t *cr, const char *name)
 }
 
 static void
+place(void)
+{
+	int down = zoomed && !shownfor ? DisplayHeight(dpy, DefaultScreen(dpy)) : 0;
+
+	XMoveWindow(dpy, win, posx, posy + down);
+	XFlush(dpy);
+}
+
+static int
+watchzoom(void)
+{
+	Atom zoom = XInternAtom(dpy, "_REC_ZOOM", False);
+	int event, error;
+
+	XSetSelectionOwner(dpy, XInternAtom(dpy, "_REC_KEYS", False), win, CurrentTime);
+	if (!XFixesQueryExtension(dpy, &event, &error))
+		return -1;
+	XFixesSelectSelectionInput(dpy, root, zoom, XFixesSetSelectionOwnerNotifyMask |
+		XFixesSelectionWindowDestroyNotifyMask | XFixesSelectionClientCloseNotifyMask);
+	zoomed = XGetSelectionOwner(dpy, zoom) != None;
+	return event + XFixesSelectionNotify;
+}
+
+static void
 draw(void)
 {
 	static PangoLayout *layout;
@@ -298,7 +325,11 @@ draw(void)
 	cairo_surface_destroy(surface);
 	attach(owner);
 	XSetWindowBackgroundPixmap(dpy, win, pix);
-	XMoveResizeWindow(dpy, win, r.x + (r.w - w) / 2, r.y + MAX(r.h - h - keymargin, 0), w, h);
+	shownfor = owner;
+	posx = r.x + (r.w - w) / 2;
+	posy = r.y + MAX(r.h - h - keymargin, 0);
+	XResizeWindow(dpy, win, w, h);
+	place();
 	XClearWindow(dpy, win);
 	XMapRaised(dpy, win);
 	XFreePixmap(dpy, pix);
@@ -461,9 +492,10 @@ showkeys(void)
 	XVisualInfo vi = { .visual = DefaultVisual(dpy, DefaultScreen(dpy)), .depth = DefaultDepth(dpy, DefaultScreen(dpy)) };
 	XEvent ev;
 	long left, hide = 0;
-	int op, changed;
+	int op, changed, zoomevent;
 
 	makewindow("rec-keys", 1, &vi);
+	zoomevent = watchzoom();
 	op = listen(0, types, LEN(types));
 	for (;;) {
 		changed = 0;
@@ -471,6 +503,9 @@ showkeys(void)
 			XNextEvent(dpy, &ev);
 			if (ev.type == MappingNotify) {
 				XRefreshKeyboardMapping(&ev.xmapping);
+			} else if (ev.type == zoomevent) {
+				zoomed = ((XFixesSelectionNotifyEvent *)&ev)->owner != None;
+				place();
 			} else if (ev.type == GenericEvent && ev.xcookie.extension == op && XGetEventData(dpy, &ev.xcookie)) {
 				if (ev.xcookie.evtype == XI_RawKeyPress)
 					changed |= press(((XIRawEvent *)ev.xcookie.data)->detail);
