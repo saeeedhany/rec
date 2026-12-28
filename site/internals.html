@@ -108,3 +108,6 @@ static const Mode modes[] = {
 <pre><code>sudo dnf install xorg-x11-server-Xvfb xdotool xterm \
     xwininfo xprop xset ffmpeg</code></pre>
 <p>The <code>ffmpeg</code> package comes from RPM Fusion. The tests for trimming fail with <code>ffmpeg-free</code>.</p>
+<p>To test the real recorder with your graphics card:</p>
+<pre><code>make test-recorder</code></pre>
+<p>It records for about 20 seconds and checks the size, frame rate, colors, movement and zoom of the videos. Nothing shows on your screen. Window recording is tested on the card in use. Full screen, region, pressed keys and the replay are tested on a hidden desktop, which needs an NVIDIA card without a monitor. On other computers that part is skipped. It also needs <code>xdpyinfo</code>, which is in <code>xorg-xdpyinfo</code> on Arch.</p>

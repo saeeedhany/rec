@@ -134,6 +134,8 @@ On NVIDIA the X server picture is read with NvFBC. In tests on an RTX 4050 with 
 
 Automated: argument building, file naming, lock handling, and stop behavior against a fake recorder. Real: record each mode with a moving test window and verify size, duration and content.
 
+`make test-recorder` runs the built recorder on a real graphics card, because it refuses software rendering and so cannot run in Xvfb. A test window outside the visible screen shows four colors and a blinking square, so the videos can be checked by color. The second part starts an X server on an NVIDIA card in its headless mode, with no input devices. That mode has no monitor, so `testing/monitor.c` is preloaded to report one. The capture and the encoding are real. `RECORDER=path` tests another build. Full screen on AMD and Intel is not covered.
+
 ## Lessons
 
 1. **Interrupts can be inherited as ignored.** A shell script that starts a program in the background makes it ignore SIGINT, and the recorder inherited that, so stop hung. `rec` resets SIGINT to its default at startup.
