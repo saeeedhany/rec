@@ -7,10 +7,11 @@ A small screen recorder for Linux on X11. Press a key, drag a region or click a 
 1. Record a region, a window, the part of the screen a window covers, a monitor, or only sound.
 2. A recorded window can move or be covered, and the video still shows only the window.
 3. Show pressed keys and mouse clicks for tutorials and bug reports.
-4. Switch the microphone on and off in the middle of a recording.
-5. Keep the last 30 seconds in memory and save them after something happened.
-6. Play, trim, shrink or turn a recording into a gif from its notification.
-7. Everything is set in one `config.h`.
+4. Hold a key to zoom in on the pointer while recording.
+5. Switch the microphone on and off in the middle of a recording.
+6. Keep the last 30 seconds in memory and save them after something happened.
+7. Play, trim, shrink or turn a recording into a gif from its notification.
+8. Everything is set in one `config.h`.
 
 It runs on X11 only, not Wayland. It is used and tested on an AMD laptop. NVIDIA and Intel are not tested yet.
 
@@ -26,6 +27,7 @@ It runs on X11 only, not Wayland. It is used and tested on an AMD laptop. NVIDIA
     rec save     save the last seconds of the replay
     rec keys     show or hide the keys you press
     rec clicks   show or hide a ring around mouse clicks
+    rec zoom     zoom in on the pointer while its key is held
     rec pause    pause or resume
     rec stop     stop and save
 
@@ -46,7 +48,7 @@ On Arch, this installs what the build needs:
 
 SoX also installs a command called `rec`. If you have both, the first one in your `PATH` runs.
 
-Building needs a C compiler, make, git, python, nasm and the development files of X11, Xss, XCB, libva, libdrm, libpulse, PipeWire, XInput, Pango, Cairo, xkbcommon, libcap and Vulkan. Running also needs notify-send.
+Building needs a C compiler, make, git, python, nasm and the development files of X11, Xss, XCB, libva, libdrm, libpulse, PipeWire, XInput, Xfixes, Pango, Cairo, xkbcommon, libcap and Vulkan. Running also needs notify-send.
 
 ## Customize
 
@@ -88,6 +90,9 @@ To add a mode, write a pick function in `rec.c` and add it to the `modes` list.
     super + ctrl + c
         rec clicks
 
+    super + ctrl + z
+        rec zoom
+
     super + ctrl + b
         rec replay
 
@@ -113,6 +118,16 @@ Change the font, colors, position and time with the `key` settings in `config.h`
 `rec clicks` draws a ring around the pointer when you click, and running it again turns it off. The ring is thick while the button is down and follows a drag. Left, middle and right clicks have their own colors, set in `clickcolors`. Change the size, line width and time with `clicksize`, `clickwidth` and `clicktime`.
 
 It works in every mode, including a single window when `popups` is 1, and together with `rec keys`. It is off after you log in.
+
+## Zoom
+
+`rec zoom` zooms the recording in on the pointer while the key that started it is held, and back out when you let go. Only the video zooms, your screen does not change. Run it from a shortcut, because without a held key it ends at once.
+
+The picture stays still for small movements and follows larger ones. Clicks zoom with the picture. The keys from `rec keys` keep their place and size in the video, and while you record a region or the full screen they leave your own screen until the zoom ends.
+
+Set how close it gets with `zoomlevel`, from 1 to 10, and how long the movement takes in milliseconds with `zoomtime`, from 50 to 5000. Text gets softer at higher levels, because the video cannot show more detail than the screen has.
+
+It works in every mode with a picture and in instant replay.
 
 ## Low disk space
 

@@ -35,6 +35,8 @@ typedef struct {
     bool record_cursor;
     bool record_popups;
     bool microphone;
+    double zoom_level;
+    double zoom_time_ms;
     bool date_folders;
     bool restart_replay_on_save;
     bool write_first_frame_ts;

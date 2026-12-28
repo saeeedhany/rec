@@ -1,4 +1,5 @@
 #include "../../include/capture/popups.h"
+#include "../../include/capture/keys_overlay.h"
 #include "../../include/egl.h"
 
 #include <string.h>
@@ -104,12 +105,16 @@ void gsr_popups_tick(gsr_popups *self) {
     if(!XQueryTree(self->display, root, &root_return, &parent, &children, &num_children))
         return;
 
+    const Window keys_window = gsr_keys_overlay_find_window(self->display);
     gsr_popup new_popups[GSR_MAX_POPUPS];
     int num_new_popups = 0;
     for(unsigned int i = 0; i < num_children && num_new_popups < GSR_MAX_POPUPS; ++i) {
         XWindowAttributes attr;
         if(!XGetWindowAttributes(self->display, children[i], &attr) || !gsr_popups_is_popup(self, children[i], &attr))
             continue;
+
+        if(children[i] == keys_window)
+            attr.y = gsr_keys_overlay_onscreen_y(self->display, attr.y);
 
         const vec2i size = { attr.width + attr.border_width * 2, attr.height + attr.border_width * 2 };
         if(attr.x >= self->window_pos.x + window_attr.width || attr.y >= self->window_pos.y + window_attr.height
@@ -134,6 +139,7 @@ void gsr_popups_tick(gsr_popups *self) {
                 continue;
             }
         }
+        popup.keep_unzoomed = children[i] == keys_window;
         popup.pos = (vec2i){ attr.x, attr.y };
         new_popups[num_new_popups++] = popup;
     }
@@ -162,10 +168,14 @@ void gsr_popups_draw(gsr_popups *self, gsr_color_conversion *color_conversion, v
         };
         const vec2i size = { popup->size.x * scale.x, popup->size.y * scale.y };
 
+        gsr_zoom *zoom = color_conversion->zoom;
+        if(popup->keep_unzoomed)
+            color_conversion->zoom = NULL;
         color_conversion->source_premultiplied = popup->has_alpha;
         gsr_color_conversion_draw(color_conversion, window_texture_get_opengl_texture_id(&popup->texture),
             pos, size, (vec2i){0, 0}, popup->size, popup->size,
             GSR_ROT_0, flip, GSR_SOURCE_COLOR_RGB, false);
+        color_conversion->zoom = zoom;
     }
     color_conversion->source_premultiplied = false;
     gsr_color_conversion_end_clip(color_conversion);

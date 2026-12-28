@@ -74,6 +74,7 @@ struct gsr_recorder {
     bool encoder_initialized;
     gsr_video_encoder *video_encoder;
     gsr_color_conversion color_conversion;
+    gsr_zoom zoom;
     bool color_conversion_initialized;
     gsr_color_conversion *output_color_conversion;
     gsr_plugins plugins;
@@ -267,6 +268,8 @@ static int recorder_setup_video_encoder(gsr_recorder *self) {
     gsr_color_conversion_clear(&self->color_conversion);
 
     self->output_color_conversion = self->plugins.num_plugins > 0 ? &self->plugins.color_conversion : &self->color_conversion;
+    if(self->video_sources->num_items == 1)
+        self->output_color_conversion->zoom = &self->zoom;
 
     if(self->settings.video_encoder == GSR_VIDEO_ENCODER_HW_CPU) {
         if(!open_video_software(self->video_codec_context, &self->settings)) {
@@ -414,6 +417,7 @@ gsr_recorder* gsr_recorder_create(const gsr_recorder_params *params, const gsr_r
     }
 
     self->settings = *params->settings;
+    gsr_zoom_init(&self->zoom, self->settings.zoom_level, self->settings.zoom_time_ms / 1000.0);
     if(callbacks)
         self->callbacks = *callbacks;
     self->windowing = params->windowing;
@@ -479,6 +483,13 @@ static void recorder_process_events(gsr_recorder *self) {
 
     if(self->capture_deps->x11_cursor_display && self->settings.record_cursor)
         gsr_cursor_tick(&self->capture_deps->x11_cursor, DefaultRootWindow(self->capture_deps->x11_cursor_display));
+    else if(gsr_zoom_needs_pointer(&self->zoom)) {
+        Display *display = gsr_window_get_display(self->window);
+        Window root, child;
+        int window_x, window_y;
+        unsigned int mask;
+        XQueryPointer(display, DefaultRootWindow(display), &root, &child, &self->capture_deps->x11_cursor.position.x, &self->capture_deps->x11_cursor.position.y, &window_x, &window_y, &mask);
+    }
 }
 
 static bool recorder_tick_video_sources(gsr_recorder *self) {
@@ -601,6 +612,7 @@ static void recorder_capture_and_encode_frame(gsr_recorder *self, bool damaged) 
                 video_source->capture->clear_damage(video_source->capture);
         }
 
+        gsr_zoom_set_time(&self->zoom, this_video_frame_time);
         gsr_capture_deps_cleanup_kms_fds(self->capture_deps);
         gsr_capture_deps_update_kms(self->capture_deps);
 
@@ -824,7 +836,7 @@ static void recorder_tick_video(gsr_recorder *self) {
         return;
 
     recorder_process_events(self);
-    const bool damaged = recorder_tick_video_sources(self);
+    const bool damaged = recorder_tick_video_sources(self) || (self->output_color_conversion->zoom && gsr_zoom_needs_frame(&self->zoom));
     recorder_update_fps_counters(self);
     recorder_capture_and_encode_frame(self, damaged);
 }
@@ -1023,6 +1035,10 @@ void gsr_recorder_set_paused(gsr_recorder *self, bool paused) {
 
 void gsr_recorder_set_microphone(gsr_recorder *self, bool enabled) {
     gsr_audio_capture_set_microphone(&self->audio_capture, enabled);
+}
+
+void gsr_recorder_set_zoom(gsr_recorder *self, bool enabled) {
+    gsr_zoom_request(&self->zoom, enabled);
 }
 
 void gsr_recorder_toggle_replay_recording(gsr_recorder *self) {

@@ -51,6 +51,7 @@ void gsr_recorder_toggle_pause(gsr_recorder *self);
 /* Does nothing when the recording is already paused/unpaused */
 void gsr_recorder_set_paused(gsr_recorder *self, bool paused);
 void gsr_recorder_set_microphone(gsr_recorder *self, bool enabled);
+void gsr_recorder_set_zoom(gsr_recorder *self, bool enabled);
 void gsr_recorder_toggle_replay_recording(gsr_recorder *self);
 /* Does nothing when a recording is already running */
 void gsr_recorder_start_replay_recording(gsr_recorder *self);

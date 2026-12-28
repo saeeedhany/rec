@@ -33,6 +33,7 @@ static gsr_recorder *recorder = NULL;
 static volatile sig_atomic_t pending_toggle_pause = 0;
 static volatile sig_atomic_t pending_toggle_replay_recording = 0;
 static volatile sig_atomic_t pending_microphone = -1;
+static volatile sig_atomic_t pending_zoom = 0;
 static volatile sig_atomic_t pending_save_replay_seconds = 0;
 
 static void stop_handler(int signal_value) {
@@ -73,10 +74,23 @@ static void microphone_handler(int signal_value) {
         pending_microphone = enabled;
 }
 
+static void zoom_handler(int signal_value) {
+    const bool enabled = signal_value == SIGRTMIN+9;
+    if(recorder)
+        gsr_recorder_set_zoom(recorder, enabled);
+    else
+        pending_zoom = enabled;
+}
+
 static void apply_pending_signals(gsr_recorder *rec) {
     if(pending_microphone != -1) {
         gsr_recorder_set_microphone(rec, pending_microphone == 1);
         pending_microphone = -1;
+    }
+
+    if(pending_zoom) {
+        pending_zoom = 0;
+        gsr_recorder_set_zoom(rec, true);
     }
 
     if(pending_toggle_pause) {
@@ -229,6 +243,8 @@ static void install_signal_handlers(void) {
     signal(SIGRTMIN+6, save_replay_30_minutes_handler);
     signal(SIGRTMIN+7, microphone_handler);
     signal(SIGRTMIN+8, microphone_handler);
+    signal(SIGRTMIN+9, zoom_handler);
+    signal(SIGRTMIN+10, zoom_handler);
 
     sigset_t early_signals;
     sigemptyset(&early_signals);
@@ -236,6 +252,8 @@ static void install_signal_handlers(void) {
     sigaddset(&early_signals, SIGUSR2);
     sigaddset(&early_signals, SIGRTMIN+7);
     sigaddset(&early_signals, SIGRTMIN+8);
+    sigaddset(&early_signals, SIGRTMIN+9);
+    sigaddset(&early_signals, SIGRTMIN+10);
     sigprocmask(SIG_UNBLOCK, &early_signals, NULL);
 }
 
