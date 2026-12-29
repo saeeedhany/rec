@@ -2,7 +2,7 @@
 
 A small screen recorder for Linux on X11. Press a key, drag a region or click a window, and it records. Press another key and it is saved.
 
-![A snake game is selected with a red frame, recorded, and played back next to the original](docs/demo.webp)
+![A film on a desktop is selected with a red frame, recorded, and played back next to the original](docs/demo.webp)
 
 It can also draw on the screen, zoom in while you hold a key, show pressed keys and clicks, record the sound of one app, save the last 30 seconds, and trim or shrink the result.
 
@@ -48,3 +48,5 @@ On NVIDIA, a full screen or region recording cannot run while the replay is on. 
 The recording itself is done by a fork of [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/) by dec05eba, in `recorder/`. rec would not exist without it.
 
 Everything here is licensed under GPL 3. See `LICENSE`, and `recorder/external_licenses` for the libraries it includes.
+
+The film in the clips is [Big Buck Bunny](https://peach.blender.org), (c) Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

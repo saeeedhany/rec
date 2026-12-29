@@ -68,23 +68,54 @@ for (const pre of document.querySelectorAll("pre")) {
   box.append(pre, button)
 }
 
+const clips = [...document.querySelectorAll("video")]
+const seen = new Set()
+const still = matchMedia("(prefers-reduced-motion: reduce)")
+
+function play(clip) {
+  if (still.matches) return
+  const view = clip.closest("[data-view]")
+  if (!seen.has(clip) || (view && !view.classList.contains("now"))) clip.pause()
+  else if (!clip.dataset.stopped) clip.play().catch(() => {})
+}
+
+if (!still.matches) {
+  const watch = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) seen.add(target)
+      else seen.delete(target)
+      play(target)
+    }
+  }, { threshold: 0.25 })
+  for (const clip of clips) {
+    clip.controls = false
+    clip.tabIndex = 0
+    const toggle = () => {
+      if (clip.paused) delete clip.dataset.stopped
+      else clip.dataset.stopped = "yes"
+      if (clip.paused) play(clip)
+      else clip.pause()
+    }
+    clip.title = "Click to pause or play"
+    clip.addEventListener("click", toggle)
+    clip.addEventListener("keydown", e => {
+      if (e.key !== " " && e.key !== "Enter") return
+      e.preventDefault()
+      toggle()
+    })
+    watch.observe(clip)
+  }
+}
+
 const keys = [...document.querySelectorAll("[data-show]")]
 if (keys.length) {
   const views = [...document.querySelectorAll("[data-view]")]
-  const load = view => {
-    const img = view.querySelector("img[data-src]")
-    if (img) { img.src = img.dataset.src; img.removeAttribute("data-src") }
-  }
   const show = name => {
     for (const key of keys) key.classList.toggle("now", key.dataset.show === name)
-    for (const view of views) {
-      const now = view.dataset.view === name
-      view.classList.toggle("now", now)
-      if (now) load(view)
-    }
+    for (const view of views) view.classList.toggle("now", view.dataset.view === name)
+    clips.forEach(play)
   }
   for (const key of keys) {
-    key.addEventListener("pointerenter", () => load(views.find(v => v.dataset.view === key.dataset.show)))
     key.addEventListener("click", e => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return
       e.preventDefault()
